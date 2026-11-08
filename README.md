@@ -6,32 +6,41 @@
 
 | 层 | 技术 |
 |---|---|
-| 后端 | SpringBoot 2.7.x、MyBatis-Plus、MySQL 8.0、Redis 6.x、JWT、MD5 |
-| 前端 | Vue3、Vite、Element-Plus、Axios、Pinia、Vue Router |
+| 后端 | SpringBoot 2.7.18、MyBatis-Plus 3.5.7、MySQL 8.0、Redis 6.x、JWT (jjwt 0.11.5)、MD5 加密、openhtmltopdf 导出 PDF、Lombok |
+| 前端 | Vue3、Vite 5、Element-Plus、Axios、Pinia、Vue Router、wangEditor 5 富文本编辑器 |
 | 架构 | 前后端分离（B/S），RESTful 接口 |
 
 ## 目录结构
 
 ```
 tech-share-platform/
-├── backend/                 后端 SpringBoot 工程
+├── backend/                       后端 SpringBoot 工程
 │   ├── pom.xml
 │   └── src/main/
 │       ├── java/com/techshare/
-│       │   ├── TechShareApplication.java   启动类
-│       │   ├── common/Result.java          统一响应体
-│       │   └── controller/                 接口层
-│       └── resources/application.yml       配置文件
-├── frontend/                前端 Vue3 工程
+│       │   ├── TechShareApplication.java      启动类
+│       │   ├── common/Result.java             统一响应体
+│       │   ├── config/                        配置（跨域、MyBatis-Plus、Redis）
+│       │   ├── controller/                    接口层
+│       │   ├── entity/                        实体
+│       │   ├── mapper/                        Mapper
+│       │   ├── service/                       业务接口
+│       │   │   └── impl/                      业务实现
+│       │   └── utils/                         工具（JWT、MD5）
+│       └── resources/
+│           ├── application.yml                配置文件
+│           ├── mapper/                        MyBatis XML
+│           └── db/init.sql                    建表脚本
+├── frontend/                      前端 Vue3 工程
 │   ├── package.json
-│   ├── vite.config.js       （已配置 /api 代理到 8080）
+│   ├── vite.config.js           （/api 代理到 8080）
 │   ├── index.html
 │   └── src/
 │       ├── main.js
 │       ├── App.vue
-│       ├── api/request.js   axios 封装
-│       ├── router/          路由
-│       └── views/Home.vue   示例首页
+│       ├── api/request.js       axios 封装
+│       ├── router/              路由
+│       └── views/               页面
 └── README.md
 ```
 
@@ -40,20 +49,28 @@ tech-share-platform/
 - JDK 1.8（推荐，与 SpringBoot 2.7 匹配）
 - Maven 3.6+
 - Node.js 18+、npm 9+
-- MySQL 8.0、Redis 6.x（数据库相关模块开发时再启动）
+- MySQL 8.0（先执行 `resources/db/init.sql` 建库建表）
+- Redis 6.x
 
 ## 启动方式
 
-### 后端
+### 1. 初始化数据库
+
+```bash
+# 先启动 MySQL，再执行
+mysql -u root -p < backend/src/main/resources/db/init.sql
+```
+
+### 2. 启动后端
 
 ```bash
 cd backend
 mvn spring-boot:run
 ```
 
-启动后访问 http://localhost:8080/api/health ，返回 `{"code":200,"message":"success","data":"ok"}` 即正常。
+访问 `http://localhost:8080/api/health` 返回 `{"code":200,...}` 即正常。
 
-### 前端
+### 3. 启动前端
 
 ```bash
 cd frontend
@@ -61,7 +78,15 @@ npm install
 npm run dev
 ```
 
-访问 http://localhost:5173 ，页面显示"后端连通性：正常"即说明前后端联调打通。
+访问 `http://localhost:5173`，页面显示"后端连通性：正常"即打通。
+
+## 已实现接口骨架
+
+| 接口 | 方法 | 说明 |
+|---|---|---|
+| `/api/health` | GET | 健康检查 |
+| `/api/user/register` | POST | 注册（MD5 加密入库） |
+| `/api/user/login` | POST | 登录（返回 JWT token） |
 
 ## 团队分工
 
@@ -76,17 +101,14 @@ npm run dev
 
 ## Git 协作规范
 
-- `master`：稳定基线，只接受合并，不直接开发
+- `master`：稳定基线，只接受合并
 - `dev/名字拼音`：各人开发分支，如 `dev/wangbozheng`
-- 提交信息写清做了什么，例如 `feat: 完成用户登录接口`
+- 提交信息格式：`feat: 完成xx` / `fix: 修复xx` / `docs: 文档xx`
 
 日常流程：
 
 ```bash
-# 开始开发前先同步
 git pull origin master
-
-# 写完后提交推送
 git add .
 git commit -m "feat: 完成用户登录接口"
 git push origin dev/你的名字拼音
@@ -94,10 +116,6 @@ git push origin dev/你的名字拼音
 
 ## 目录约定
 
-- 后端同学只改 `backend/`
-- 前端同学只改 `frontend/`
+- 后端只改 `backend/`
+- 前端只改 `frontend/`
 - 数据库脚本统一放 `backend/src/main/resources/db/`
-
-## 文档
-
-需求规格说明书、概要设计说明书、详细设计说明书、测试报告等项目文档由倪金荣统一维护。
