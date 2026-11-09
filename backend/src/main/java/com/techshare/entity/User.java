@@ -30,8 +30,11 @@ public class User {
     /** 邮箱 */
     private String email;
 
-    /** 角色：user 普通用户 / admin 管理员 */
-    private String role;
+    /** 角色：0 普通用户，1 管理员 */
+    private Integer role;
+
+    /** 账号状态：0 启用，1 禁用 */
+    private Integer accountStatus;
 
     /** 头像地址 */
     private String avatar;

@@ -41,9 +41,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         // 密码 MD5 加密存储
         user.setPassword(Md5Util.md5(user.getPassword()));
-        if (user.getRole() == null) {
-            user.setRole("user");
-        }
+        // 角色与账号状态由系统赋值，忽略客户端传入值，防止注册接口提权
+        user.setRole(0);
+        user.setAccountStatus(0);
         this.save(user);
     }
 }
