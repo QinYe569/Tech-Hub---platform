@@ -242,9 +242,10 @@ INSERT INTO `user` (`id`, `username`, `password`, `nickname`, `email`, `role`, `
 (2, 'demo',  'e10adc3949ba59abbe56e057f20f883e', '演示用户',   'demo@techshare.local',  0, 0);
 
 -- -----------------------------------------------------------------------------
--- 演示内容 24 条：
---   18 条 resource_mode=2（外部聚合：元数据 + 摘要 + 跳转原站）
+-- 演示内容 28 条：
+--   22 条 resource_mode=2（外部聚合：元数据 + 摘要 + 跳转原站）
 --    6 条 resource_mode=1（全文入库：4 条站内原创 + 2 条官方文档）
+--   其中 content_type=2 的外部聚合共 24 条，content_type=1 的站内原创 4 条
 --   覆盖 6 个分类 × 3 个难度，状态均为审核通过、公开
 -- -----------------------------------------------------------------------------
 
@@ -290,7 +291,8 @@ INSERT INTO `article`
 
 -- =============================================================================
 -- 数据校验（可手工执行确认）
---   SELECT COUNT(*) FROM article;                          -- 期望 24
---   SELECT resource_mode, COUNT(*) FROM article GROUP BY resource_mode;  -- 1:6 / 2:18
+--   SELECT COUNT(*) FROM article;                          -- 期望 28
+--   SELECT resource_mode, COUNT(*) FROM article GROUP BY resource_mode;  -- 1:6 / 2:22
+--   SELECT content_type, COUNT(*) FROM article GROUP BY content_type;    -- 1:4 / 2:24
 --   SELECT category_id, difficulty, COUNT(*) FROM article GROUP BY category_id, difficulty;
 -- =============================================================================
