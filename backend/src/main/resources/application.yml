@@ -1,5 +1,8 @@
 server:
   port: 8080
+  # 禁用 APR 原生库，避免 Java 17 下的 Unsafe / restricted methods WARNING
+  tomcat:
+    apr-enabled: false
 
 spring:
   application:
@@ -10,7 +13,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/tech_share_platform?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
     username: root
-    password: "060424"
+    password: "hxr20050928"
 
   # Redis 缓存
   data:
@@ -26,12 +29,25 @@ spring:
       max-file-size: 10MB
       max-request-size: 50MB
 
+# 日志级别：默认 WARN，减少 MyBatis/Netty/Tomcat 噪音
+logging:
+  level:
+    root: WARN
+    com.techshare: INFO
+    com.baomidou.mybatisplus: WARN
+    org.apache.ibatis: WARN
+    org.apache.catalina: WARN
+    io.netty: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
 # MyBatis-Plus
 mybatis-plus:
   mapper-locations: classpath:mapper/*.xml
   type-aliases-package: com.techshare.entity
   configuration:
     map-underscore-to-camel-case: true
+    # 控制台 SQL 日志（开发时打开，生产关闭）
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     db-config:
@@ -43,6 +59,6 @@ mybatis-plus:
 # 业务自定义配置
 techshare:
   jwt:
-    secret: tech-share-platform-jwt-secret-key-2026
+    secret: tech-share-platform-jwt-secret-key-2026-super-long-key-for-hs256-and-hs512-compatibility
     expire: 86400000
     header: Authorization

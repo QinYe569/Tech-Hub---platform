@@ -1,14 +1,48 @@
 import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import router from '../router'
 
-// 统一的 axios 实例，baseURL 走 vite 代理到后端 8080
 const request = axios.create({
-  baseURL: '/api',
-  timeout: 10000
+  baseURL: import.meta.env.VITE_API_BASE || 'http://localhost:8080',
+  timeout: 15000
 })
 
+// 请求拦截器
+request.interceptors.request.use(
+  config => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers['Authorization'] = 'Bearer ' + token
+    }
+    return config
+  },
+  error => Promise.reject(error)
+)
+
+// 响应拦截器
 request.interceptors.response.use(
-  (response) => response.data,
-  (error) => Promise.reject(error)
+  response => {
+    const res = response.data
+    if (res.code === 200) {
+      return res.data
+    }
+    if (res.code === 401) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('userInfo')
+      router.push('/login')
+    }
+    ElMessage.error(res.message || '请求失败')
+    return Promise.reject(res)
+  },
+  error => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('userInfo')
+      router.push('/login')
+    }
+    ElMessage.error(error.response?.data?.message || error.message || '网络错误')
+    return Promise.reject(error)
+  }
 )
 
 export default request
