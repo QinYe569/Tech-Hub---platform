@@ -1,0 +1,601 @@
+<template>
+  <div>
+    <AppHeader />
+    <main class="page-container">
+      <section class="profile-card panel" v-loading="profileLoading">
+        <div class="avatar">{{ avatarText }}</div>
+        <div class="profile-main">
+          <div class="name-row">
+            <h1>{{ profile.nickname || profile.username || '未登录' }}</h1>
+            <el-tag :type="roleMeta(profile.role).type" effect="light" size="small">
+              {{ roleMeta(profile.role).label }}
+            </el-tag>
+            <el-tag :type="accountStatusMeta(profile.accountStatus).type" effect="plain" size="small">
+              {{ accountStatusMeta(profile.accountStatus).label }}
+            </el-tag>
+          </div>
+          <p class="profile-sub">
+            账号 {{ profile.username }} · 注册于 {{ (profile.createTime || '').slice(0, 10) }}
+          </p>
+        </div>
+        <div class="profile-stats">
+          <div class="stat">
+            <strong>{{ profile.articleCount || 0 }}</strong>
+            <span>全部文章</span>
+          </div>
+          <div class="stat">
+            <strong>{{ profile.publishedArticleCount || 0 }}</strong>
+            <span>已发布</span>
+          </div>
+          <div class="stat">
+            <strong>{{ profile.collectCount || 0 }}</strong>
+            <span>收藏</span>
+          </div>
+          <div class="stat">
+            <strong>{{ profile.commentCount || 0 }}</strong>
+            <span>评论</span>
+          </div>
+        </div>
+      </section>
+
+      <el-tabs v-model="activeTab" class="personal-tabs" @tab-change="handleTabChange">
+        <el-tab-pane label="账号信息" name="profile">
+          <div class="panel tab-panel">
+            <el-descriptions :column="2" border>
+              <el-descriptions-item label="用户 ID">{{ profile.userId }}</el-descriptions-item>
+              <el-descriptions-item label="用户名">{{ profile.username }}</el-descriptions-item>
+              <el-descriptions-item label="昵称">{{ profile.nickname || '未设置' }}</el-descriptions-item>
+              <el-descriptions-item label="邮箱">{{ profile.email || '未设置' }}</el-descriptions-item>
+              <el-descriptions-item label="角色">{{ roleMeta(profile.role).label }}</el-descriptions-item>
+              <el-descriptions-item label="账号状态">{{ accountStatusMeta(profile.accountStatus).label }}</el-descriptions-item>
+              <el-descriptions-item label="注册时间">{{ profile.createTime }}</el-descriptions-item>
+              <el-descriptions-item label="发布文章">{{ profile.publishedArticleCount || 0 }} 篇</el-descriptions-item>
+            </el-descriptions>
+            <div class="quick-actions">
+              <el-button type="primary" @click="router.push('/editor')">写新文章</el-button>
+              <el-button @click="activeTab = 'articles'">管理我的文章</el-button>
+              <el-button @click="activeTab = 'privacy'">隐私与历史</el-button>
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="我的文章" name="articles">
+          <div class="panel tab-panel">
+            <div class="toolbar">
+              <el-select v-model="articleQuery.status" placeholder="全部状态" clearable style="width: 150px" @change="reloadArticles">
+                <el-option label="草稿" :value="-1" />
+                <el-option label="待审核" :value="0" />
+                <el-option label="审核通过" :value="1" />
+                <el-option label="已驳回" :value="2" />
+              </el-select>
+              <el-button text type="primary" @click="loadArticles">刷新</el-button>
+            </div>
+
+            <el-table v-loading="articleLoading" :data="articles" row-key="articleId" style="width: 100%">
+              <el-table-column prop="title" label="标题" min-width="240">
+                <template #default="{ row }">
+                  <router-link :to="`/article/${row.articleId}`" class="title-link">{{ row.title }}</router-link>
+                  <p v-if="row.status === 2 && row.rejectReason" class="reject-text">驳回：{{ row.rejectReason }}</p>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="100">
+                <template #default="{ row }">
+                  <el-tag :type="statusMeta(row.status).type" size="small">{{ statusMeta(row.status).label }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="可见性" width="90">
+                <template #default="{ row }">
+                  <el-tag :type="visibilityMeta(row.visibility).type" size="small" effect="plain">
+                    {{ visibilityMeta(row.visibility).label }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="数据" width="160">
+                <template #default="{ row }">
+                  <span class="muted small">浏览 {{ row.viewCount || 0 }} · 赞 {{ row.likeCount || 0 }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="updateTime" label="更新时间" width="170" />
+              <el-table-column label="操作" width="250" fixed="right">
+                <template #default="{ row }">
+                  <el-button text type="primary" size="small" @click="router.push(`/article/${row.articleId}`)">查看</el-button>
+                  <el-button
+                    v-if="row.status === -1 || row.status === 2"
+                    text
+                    type="primary"
+                    size="small"
+                    @click="router.push(`/editor/${row.articleId}`)"
+                  >
+                    编辑
+                  </el-button>
+                  <el-button
+                    v-if="row.status === -1 || row.status === 1"
+                    text
+                    type="warning"
+                    size="small"
+                    @click="toggleVisibility(row)"
+                  >
+                    {{ Number(row.visibility) === 1 ? '设为私密' : '设为公开' }}
+                  </el-button>
+                  <el-button v-if="row.status === 1" text type="success" size="small" @click="handleExport(row)">导出</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+
+            <el-empty v-if="!articleLoading && articles.length === 0" description="还没有文章，去创作第一篇吧">
+              <el-button type="primary" @click="router.push('/editor')">写文章</el-button>
+            </el-empty>
+
+            <div v-if="articleTotal > articleQuery.pageSize" class="pager">
+              <el-pagination
+                v-model:current-page="articleQuery.pageNum"
+                :page-size="articleQuery.pageSize"
+                :total="articleTotal"
+                layout="prev, pager, next"
+                background
+                @current-change="loadArticles"
+              />
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="我的收藏" name="collects">
+          <div class="panel tab-panel">
+            <div v-loading="collectLoading" class="card-grid">
+              <ArticleCard v-for="item in collects" :key="item.articleId" :article="item" />
+            </div>
+            <el-empty v-if="!collectLoading && collects.length === 0" description="还没有收藏内容，去首页逛逛吧">
+              <el-button type="primary" @click="router.push('/')">去首页</el-button>
+            </el-empty>
+            <div v-if="collectTotal > collectQuery.pageSize" class="pager">
+              <el-pagination
+                v-model:current-page="collectQuery.pageNum"
+                :page-size="collectQuery.pageSize"
+                :total="collectTotal"
+                layout="prev, pager, next"
+                background
+                @current-change="loadCollects"
+              />
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="隐私与历史" name="privacy">
+          <div class="panel tab-panel">
+            <h2 class="block-title">隐私概览</h2>
+            <p class="muted small">行为数据仅你自己可见，管理员无法查看个人历史明细。</p>
+
+            <div class="privacy-stats">
+              <div class="privacy-card">
+                <span>搜索历史</span>
+                <strong>{{ privacy.searchHistoryCount || 0 }}</strong>
+                <el-button size="small" @click="clearHistory('search')">清空搜索历史</el-button>
+              </div>
+              <div class="privacy-card">
+                <span>浏览历史</span>
+                <strong>{{ privacy.browseHistoryCount || 0 }}</strong>
+                <el-button size="small" @click="clearHistory('browse')">清空浏览历史</el-button>
+              </div>
+              <div class="privacy-card">
+                <span>收藏内容</span>
+                <strong>{{ privacy.collectCount || 0 }}</strong>
+                <el-button size="small" @click="activeTab = 'collects'">查看收藏</el-button>
+              </div>
+            </div>
+
+            <div class="history-head">
+              <h2 class="block-title">历史记录</h2>
+              <div class="history-actions">
+                <el-select v-model="historyQuery.behaviorType" placeholder="全部行为" clearable style="width: 140px" @change="reloadHistory">
+                  <el-option label="浏览" :value="1" />
+                  <el-option label="搜索" :value="2" />
+                  <el-option label="收藏" :value="3" />
+                  <el-option label="外链跳转" :value="4" />
+                </el-select>
+                <el-button type="danger" plain @click="clearHistory('all')">清空全部历史</el-button>
+              </div>
+            </div>
+
+            <div v-loading="historyLoading" class="history-list">
+              <div v-for="item in historyList" :key="item.behaviorId" class="history-item">
+                <el-tag :type="behaviorMeta(item.behaviorType).type" size="small" effect="light">
+                  {{ behaviorMeta(item.behaviorType).label }}
+                </el-tag>
+                <div class="history-main">
+                  <router-link
+                    v-if="item.articleId"
+                    :to="`/article/${item.articleId}`"
+                    class="history-link"
+                  >
+                    {{ item.articleTitle || '文章已删除' }}
+                  </router-link>
+                  <span v-else class="history-keyword">关键词：{{ item.searchKeyword }}</span>
+                </div>
+                <span class="muted small">{{ item.behaviorTime }}</span>
+              </div>
+              <el-empty v-if="!historyLoading && historyList.length === 0" description="暂无历史记录" />
+            </div>
+
+            <div v-if="historyTotal > historyQuery.pageSize" class="pager">
+              <el-pagination
+                v-model:current-page="historyQuery.pageNum"
+                :page-size="historyQuery.pageSize"
+                :total="historyTotal"
+                layout="prev, pager, next"
+                background
+                @current-change="loadHistory"
+              />
+            </div>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </main>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AppHeader from '../components/AppHeader.vue'
+import ArticleCard from '../components/ArticleCard.vue'
+import { exportArticlePdf, setArticleVisibility } from '../api/article'
+import {
+  clearHistory as clearHistoryApi,
+  getHistory,
+  getMyArticles,
+  getMyCollects,
+  getPrivacy,
+  getProfile
+} from '../api/user'
+import {
+  accountStatusMeta,
+  behaviorMeta,
+  roleMeta,
+  statusMeta,
+  visibilityMeta
+} from '../constants'
+import { downloadBase64File } from '../utils/download'
+
+const route = useRoute()
+const router = useRouter()
+const activeTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'profile')
+
+const profile = ref({})
+const profileLoading = ref(false)
+
+const articles = ref([])
+const articleTotal = ref(0)
+const articleLoading = ref(false)
+const articleQuery = reactive({ status: undefined, pageNum: 1, pageSize: 10 })
+
+const collects = ref([])
+const collectTotal = ref(0)
+const collectLoading = ref(false)
+const collectQuery = reactive({ pageNum: 1, pageSize: 12 })
+
+const privacy = ref({})
+const historyList = ref([])
+const historyTotal = ref(0)
+const historyLoading = ref(false)
+const historyQuery = reactive({ behaviorType: undefined, pageNum: 1, pageSize: 10 })
+
+const avatarText = computed(() => {
+  const name = profile.value.nickname || profile.value.username || 'U'
+  return name.slice(0, 1).toUpperCase()
+})
+
+async function loadProfile() {
+  profileLoading.value = true
+  try {
+    const res = await getProfile()
+    if (res.code === 200 && res.data) {
+      profile.value = res.data
+    }
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+async function loadArticles() {
+  articleLoading.value = true
+  try {
+    const res = await getMyArticles({
+      status: articleQuery.status,
+      pageNum: articleQuery.pageNum,
+      pageSize: articleQuery.pageSize
+    })
+    if (res.code !== 200 || !res.data) return
+    articles.value = res.data.list || []
+    articleTotal.value = res.data.total || 0
+  } finally {
+    articleLoading.value = false
+  }
+}
+
+function reloadArticles() {
+  articleQuery.pageNum = 1
+  loadArticles()
+}
+
+async function loadCollects() {
+  collectLoading.value = true
+  try {
+    const res = await getMyCollects({ pageNum: collectQuery.pageNum, pageSize: collectQuery.pageSize })
+    if (res.code !== 200 || !res.data) return
+    collects.value = res.data.list || []
+    collectTotal.value = res.data.total || 0
+  } finally {
+    collectLoading.value = false
+  }
+}
+
+async function loadPrivacy() {
+  const res = await getPrivacy()
+  if (res.code === 200 && res.data) {
+    privacy.value = res.data
+  }
+}
+
+async function loadHistory() {
+  historyLoading.value = true
+  try {
+    const res = await getHistory({
+      behaviorType: historyQuery.behaviorType,
+      pageNum: historyQuery.pageNum,
+      pageSize: historyQuery.pageSize
+    })
+    if (res.code !== 200 || !res.data) return
+    historyList.value = res.data.list || []
+    historyTotal.value = res.data.total || 0
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function reloadHistory() {
+  historyQuery.pageNum = 1
+  loadHistory()
+}
+
+async function toggleVisibility(row) {
+  const target = Number(row.visibility) === 1 ? 0 : 1
+  const res = await setArticleVisibility(row.articleId, target)
+  if (res.code !== 200) return
+  row.visibility = res.data.visibility
+  ElMessage.success(target === 1 ? '已设为公开' : '已设为私密')
+}
+
+async function handleExport(row) {
+  const res = await exportArticlePdf(row.articleId)
+  if (res.code !== 200 || !res.data) return
+  const ok = downloadBase64File(res.data.contentBase64, res.data.fileName, res.data.contentType)
+  if (ok) ElMessage.success('PDF 已开始下载')
+}
+
+async function clearHistory(type) {
+  try {
+    await ElMessageBox.confirm('确定清空所选历史记录吗？该操作不可恢复。', '清空历史', { type: 'warning' })
+  } catch (e) {
+    return
+  }
+  const res = await clearHistoryApi(type)
+  if (res.code !== 200) return
+  ElMessage.success(`已清空 ${res.data ? res.data.clearedCount : 0} 条记录`)
+  historyQuery.pageNum = 1
+  await Promise.all([loadPrivacy(), loadHistory()])
+}
+
+function handleTabChange(name) {
+  if (name === 'articles') loadArticles()
+  if (name === 'collects') loadCollects()
+  if (name === 'privacy') {
+    loadPrivacy()
+    loadHistory()
+  }
+}
+
+onMounted(() => {
+  loadProfile()
+  if (activeTab.value === 'articles') loadArticles()
+  if (activeTab.value === 'collects') loadCollects()
+  if (activeTab.value === 'privacy') {
+    loadPrivacy()
+    loadHistory()
+  }
+})
+</script>
+
+<style scoped>
+.profile-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1f6feb, #0f766e);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.profile-main {
+  flex: 1;
+  min-width: 220px;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.name-row h1 {
+  font-size: 22px;
+  margin: 0;
+}
+
+.profile-sub {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.profile-stats {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+
+.stat strong {
+  font-size: 22px;
+  color: var(--brand);
+}
+
+.stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.personal-tabs {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 20px 20px;
+}
+
+.tab-panel {
+  border: none;
+  padding: 8px 0 0;
+}
+
+.quick-actions {
+  margin-top: 20px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.title-link {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.title-link:hover {
+  color: var(--brand);
+}
+
+.reject-text {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #b42318;
+}
+
+.small {
+  font-size: 12px;
+}
+
+.block-title {
+  font-size: 16px;
+  margin: 6px 0 8px;
+}
+
+.privacy-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 16px 0 26px;
+}
+
+.privacy-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fafbfc;
+}
+
+.privacy-card strong {
+  font-size: 24px;
+  color: var(--brand);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.history-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid #f0f2f5;
+  font-size: 13px;
+}
+
+.history-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-link {
+  color: var(--ink);
+}
+
+.history-link:hover {
+  color: var(--brand);
+}
+
+.history-keyword {
+  color: #4b5563;
+}
+
+@media (max-width: 720px) {
+  .privacy-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+</style>
