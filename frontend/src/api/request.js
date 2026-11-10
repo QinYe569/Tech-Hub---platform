@@ -1,46 +1,57 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
-import router from '../router'
+import { clearAuth, getToken } from '../utils/auth'
 
 const request = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE || 'http://localhost:8080',
+  baseURL: '/api',
   timeout: 15000
 })
 
-// 请求拦截器
 request.interceptors.request.use(
   config => {
-    const token = localStorage.getItem('token')
+    const token = getToken()
     if (token) {
-      config.headers['Authorization'] = 'Bearer ' + token
+      config.headers.Authorization = `Bearer ${token}`
     }
     return config
   },
   error => Promise.reject(error)
 )
 
-// 响应拦截器
 request.interceptors.response.use(
   response => {
-    const res = response.data
-    if (res.code === 200) {
-      return res.data
+    const result = response.data
+    if (!result || typeof result.code === 'undefined') {
+      ElMessage.error('后端返回格式不正确，请检查 Result 封装')
+      return result
     }
-    if (res.code === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('userInfo')
-      router.push('/login')
+
+    if (result.code === 401) {
+      clearAuth()
+      ElMessage.warning(result.msg || '登录已失效，请重新登录')
+      const current = window.location.pathname + window.location.search
+      if (!current.startsWith('/login') && !current.startsWith('/admin/login')) {
+        const loginPath = current.startsWith('/admin') ? '/admin/login' : '/login'
+        window.location.href = `${loginPath}?redirect=${encodeURIComponent(current)}`
+      }
+      return result
     }
-    ElMessage.error(res.message || '请求失败')
-    return Promise.reject(res)
+
+    if (result.code !== 200) {
+      ElMessage.error(result.msg || '操作失败')
+    }
+    return result
   },
   error => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('userInfo')
-      router.push('/login')
+    if (error.response && error.response.status === 401) {
+      clearAuth()
+      ElMessage.warning('登录已失效，请重新登录')
+      window.location.href = '/login'
+    } else if (error.code === 'ECONNABORTED') {
+      ElMessage.error('请求超时，请稍后重试')
+    } else {
+      ElMessage.error('网络异常，请检查后端服务是否启动')
     }
-    ElMessage.error(error.response?.data?.message || error.message || '网络错误')
     return Promise.reject(error)
   }
 )

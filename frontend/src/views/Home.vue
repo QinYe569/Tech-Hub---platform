@@ -1,338 +1,406 @@
 <template>
-  <div class="home">
-    <!-- Banner -->
-    <div class="banner">
-      <div class="banner-inner">
-        <h1>计算机技术知识聚合与创作分享平台</h1>
-        <p>一站式汇总 CSDN、掘金、博客园等社区技术资源，基于行为智能推荐，支持原创博客/论文发布</p>
-      </div>
-    </div>
-
-    <el-row :gutter="20">
-      <!-- 左侧：文章列表 -->
-      <el-col :span="17">
-        <!-- 分类筛选 -->
-        <div class="filter-bar">
-          <el-tag
-            v-for="c in categories"
-            :key="c.categoryId"
-            :type="selectedCategory === c.categoryId ? 'primary' : 'info'"
-            effect="light"
-            style="cursor: pointer; margin-right: 8px;"
-            @click="toggleCategory(c.categoryId)"
-          >{{ c.categoryName }}</el-tag>
-          <el-tag
-            :type="selectedCategory === null ? 'primary' : 'info'"
-            effect="light"
-            style="cursor: pointer;"
-            @click="toggleCategory(null)"
-          >全部</el-tag>
-
-          <el-divider direction="vertical" />
-
-          <el-radio-group v-model="selectedDifficulty" size="small" @change="loadArticles">
-            <el-radio-button :label="null">全部难度</el-radio-button>
-            <el-radio-button :label="1">入门</el-radio-button>
-            <el-radio-button :label="2">进阶</el-radio-button>
-            <el-radio-button :label="3">高阶</el-radio-button>
-          </el-radio-group>
-        </div>
-
-        <!-- 文章卡片 -->
-        <div class="article-list">
-          <el-card
-            v-for="item in articles"
-            :key="item.articleId"
-            class="article-card"
-            shadow="hover"
-            @click="goDetail(item.articleId)"
-          >
-            <div class="article-header">
-              <h3 class="title">{{ item.title }}</h3>
-              <div class="tags">
-                <el-tag size="small" :type="item.contentType === 1 ? 'success' : 'warning'">
-                  {{ item.contentType === 1 ? '原创' : '聚合' }}
-                </el-tag>
-                <el-tag size="small" type="info">{{ getCategoryName(item.categoryId) }}</el-tag>
-                <el-tag v-if="item.difficulty" size="small" :type="difficultyType(item.difficulty)">
-                  {{ difficultyLabel(item.difficulty) }}
-                </el-tag>
-              </div>
-            </div>
-            <p class="summary">{{ item.summary }}</p>
-            <div class="article-footer">
-              <span class="source" v-if="item.sourceUrl">
-                <el-icon><Link /></el-icon> 来源：外部链接
-              </span>
-              <span class="source" v-else>
-                <el-icon><Edit /></el-icon> 平台原创
-              </span>
-              <span class="stats">
-                <el-icon><View /></el-icon>{{ item.viewCount }}
-                <el-icon><Star /></el-icon>{{ item.likeCount }}
-                <el-icon><Collection /></el-icon>{{ item.collectCount }}
-              </span>
-            </div>
-          </el-card>
-
-          <el-empty v-if="articles.length === 0" description="暂无文章" />
-
-          <div v-if="total > 0" class="pagination">
-            <el-pagination
-              v-model:current-page="page"
-              :page-size="10"
-              :total="total"
-              layout="prev, pager, next"
-              @current-change="loadArticles"
-            />
+  <div>
+    <AppHeader />
+    <main class="page-container">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">一站式技术知识聚合</p>
+          <h1>找到适合你当前水平的技术内容</h1>
+          <p class="hero-desc">
+            聚合优质技术资源，结合你的浏览、搜索与收藏行为推荐文章，也支持发布自己的原创笔记。
+          </p>
+          <div class="hero-search">
+            <el-input
+              v-model="heroKeyword"
+              size="large"
+              placeholder="搜索 SpringBoot、Vue3、MySQL 索引……"
+              clearable
+              @keyup.enter="goSearch"
+            >
+              <template #append>
+                <el-button @click="goSearch">搜索</el-button>
+              </template>
+            </el-input>
           </div>
         </div>
-      </el-col>
+        <div class="hero-side">
+          <div class="hero-stat">
+            <strong>{{ total }}</strong>
+            <span>篇可读内容</span>
+          </div>
+          <div class="hero-stat">
+            <strong>{{ hotKeywords.length }}</strong>
+            <span>个热门搜索词</span>
+          </div>
+        </div>
+      </section>
 
-      <!-- 右侧边栏 -->
-      <el-col :span="7">
-        <el-card class="sidebar-card">
-          <template #header><strong>🔥 为你推荐</strong></template>
-          <ul class="hot-list">
-            <li v-for="(item, idx) in recommendations" :key="item.articleId" @click="goDetail(item.articleId)">
-              <span class="rank" :class="{ top3: idx < 3 }">{{ idx + 1 }}</span>
-              <span class="hot-title">{{ item.title }}</span>
-            </li>
-          </ul>
-        </el-card>
+      <section class="filter-bar panel">
+        <div class="filter-left">
+          <span class="filter-label">技术分类</span>
+          <el-select v-model="query.categoryId" placeholder="全部分类" clearable style="width: 150px" @change="reload">
+            <el-option v-for="item in CATEGORIES" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <span class="filter-label">学习难度</span>
+          <el-select v-model="query.difficulty" placeholder="全部难度" clearable style="width: 130px" @change="reload">
+            <el-option v-for="item in DIFFICULTIES" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <el-button text type="primary" @click="resetFilter">重置</el-button>
+        </div>
+        <el-tag v-if="personalized" type="success" effect="light">已按你的兴趣排序</el-tag>
+        <el-tag v-else type="info" effect="light">游客展示平台精选</el-tag>
+      </section>
 
-        <el-card class="sidebar-card">
-          <template #header><strong>📈 热门文章</strong></template>
-          <ul class="hot-list">
-            <li v-for="(item, idx) in hotArticles" :key="item.articleId" @click="goDetail(item.articleId)">
-              <span class="rank" :class="{ top3: idx < 3 }">{{ idx + 1 }}</span>
-              <span class="hot-title">{{ item.title }}</span>
-            </li>
-          </ul>
-        </el-card>
-      </el-col>
-    </el-row>
+      <div class="content-layout">
+        <section class="list-area">
+          <div class="section-head">
+            <h2>{{ personalized ? '为你推荐' : '精选内容' }}</h2>
+            <span class="muted">共 {{ total }} 篇</span>
+          </div>
+
+          <div v-loading="loading" class="card-grid">
+            <ArticleCard v-for="item in list" :key="item.articleId" :article="item" />
+          </div>
+
+          <div v-if="!loading && list.length === 0" class="empty-box">
+            <p>当前筛选条件下还没有内容</p>
+            <el-button text type="primary" @click="resetFilter">清除筛选条件</el-button>
+          </div>
+
+          <div v-if="total > query.pageSize" class="pager">
+            <el-pagination
+              v-model:current-page="query.pageNum"
+              :page-size="query.pageSize"
+              :total="total"
+              layout="prev, pager, next"
+              background
+              @current-change="loadList"
+            />
+          </div>
+        </section>
+
+        <aside class="side-area">
+          <div class="panel side-panel">
+            <div class="side-title">热门搜索</div>
+            <div v-if="hotKeywords.length" class="keyword-list">
+              <button
+                v-for="(item, index) in hotKeywords"
+                :key="item.keyword"
+                class="keyword-item"
+                type="button"
+                @click="searchKeyword(item.keyword)"
+              >
+                <span class="keyword-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+                <span class="keyword-text">{{ item.keyword }}</span>
+                <span class="keyword-count">{{ item.searchCount }}</span>
+              </button>
+            </div>
+            <p v-else class="muted small">暂无热门搜索数据</p>
+          </div>
+
+          <div class="panel side-panel">
+            <div class="side-title">开始创作</div>
+            <p class="side-desc">把你的学习笔记发布出来，审核通过后即可被其他同学看到。</p>
+            <el-button type="primary" class="side-btn" @click="goCreate">写一篇文章</el-button>
+            <el-button class="side-btn" @click="goPersonal">进入个人中心</el-button>
+          </div>
+        </aside>
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { publicApi } from '../api'
+import AppHeader from '../components/AppHeader.vue'
+import ArticleCard from '../components/ArticleCard.vue'
+import { getHotKeywords, getRecommend } from '../api/article'
+import { CATEGORIES, DIFFICULTIES } from '../constants'
+import { isLoggedIn } from '../utils/auth'
 
 const router = useRouter()
-const categories = ref([])
-const articles = ref([])
+const loading = ref(false)
+const list = ref([])
 const total = ref(0)
-const page = ref(1)
-const selectedCategory = ref(null)
-const selectedDifficulty = ref(null)
-const recommendations = ref([])
-const hotArticles = ref([])
+const personalized = ref(false)
+const hotKeywords = ref([])
+const heroKeyword = ref('')
 
-function toggleCategory(id) {
-  selectedCategory.value = selectedCategory.value === id ? null : id
-  page.value = 1
-  loadArticles()
-}
+const query = reactive({
+  pageNum: 1,
+  pageSize: 12,
+  categoryId: undefined,
+  difficulty: undefined
+})
 
-async function loadCategories() {
-  categories.value = await publicApi.categories()
-}
-
-async function loadArticles() {
-  const data = await publicApi.articles({
-    page: page.value,
-    categoryId: selectedCategory.value,
-    difficulty: selectedDifficulty.value
-  })
-  articles.value = data.records || []
-  total.value = data.total || 0
-}
-
-async function loadRecommendations() {
-  recommendations.value = await publicApi.recommendations(5)
+async function loadList() {
+  loading.value = true
+  try {
+    const res = await getRecommend({
+      pageNum: query.pageNum,
+      pageSize: query.pageSize,
+      categoryId: query.categoryId,
+      difficulty: query.difficulty
+    })
+    if (res.code !== 200 || !res.data) return
+    list.value = res.data.list || []
+    total.value = res.data.total || 0
+    personalized.value = Boolean(res.data.personalized) && isLoggedIn()
+  } finally {
+    loading.value = false
+  }
 }
 
 async function loadHot() {
-  hotArticles.value = await publicApi.hot(10)
+  const res = await getHotKeywords(10)
+  if (res.code === 200 && res.data) {
+    hotKeywords.value = res.data.list || []
+  }
 }
 
-function getCategoryName(id) {
-  const c = categories.value.find(c => c.categoryId === id)
-  return c ? c.categoryName : '-'
+function reload() {
+  query.pageNum = 1
+  loadList()
 }
 
-function difficultyLabel(d) { return { 1: '入门', 2: '进阶', 3: '高阶' }[d] || '-' }
-function difficultyType(d) { return { 1: 'success', 2: 'warning', 3: 'danger' }[d] || 'info' }
+function resetFilter() {
+  query.categoryId = undefined
+  query.difficulty = undefined
+  query.pageNum = 1
+  loadList()
+}
 
-function goDetail(id) { router.push(`/article/${id}`) }
+function goSearch() {
+  const value = heroKeyword.value.trim()
+  router.push({ path: '/search', query: value ? { keyword: value } : {} })
+}
+
+function searchKeyword(keyword) {
+  router.push({ path: '/search', query: { keyword } })
+}
+
+function goCreate() {
+  if (!isLoggedIn()) {
+    router.push({ path: '/login', query: { redirect: '/editor' } })
+    return
+  }
+  router.push('/editor')
+}
+
+function goPersonal() {
+  if (!isLoggedIn()) {
+    router.push({ path: '/login', query: { redirect: '/personal' } })
+    return
+  }
+  router.push('/personal')
+}
 
 onMounted(() => {
-  loadCategories()
-  loadArticles()
-  loadRecommendations()
+  loadList()
   loadHot()
 })
 </script>
 
 <style scoped>
-/* Banner — 蓝紫渐变 + 光晕 + 漂浮装饰 */
-.banner {
-  position: relative;
-  background: var(--brand-gradient);
-  color: #fff;
-  border-radius: var(--radius-xl);
-  padding: 44px 36px;
-  margin-bottom: 24px;
-  overflow: hidden;
-  box-shadow: var(--shadow-float);
-  animation: fadeInUp 0.5s ease-out both;
-}
-.banner::before,
-.banner::after {
-  content: '';
-  position: absolute;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.12);
-}
-.banner::before {
-  width: 240px; height: 240px;
-  top: -80px; right: -60px;
-  animation: float 12s ease-in-out infinite;
-}
-.banner::after {
-  width: 140px; height: 140px;
-  bottom: -50px; left: 30%;
-  background: rgba(255,255,255,0.08);
-  animation: float 15s ease-in-out infinite reverse;
-}
-@keyframes float {
-  0%, 100% { transform: translate(0, 0); }
-  50% { transform: translate(20px, -15px); }
-}
-.banner-inner { position: relative; z-index: 2; max-width: 640px; }
-.banner h1 {
-  font-size: 30px;
-  margin-bottom: 10px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-}
-.banner p {
-  opacity: 0.92;
-  font-size: 15px;
-  line-height: 1.7;
-  margin: 0;
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 24px;
+  padding: 36px;
+  margin-bottom: 18px;
+  border-radius: 16px;
+  background:
+    linear-gradient(120deg, rgba(31, 111, 235, 0.1), rgba(15, 118, 110, 0.06)),
+    #fff;
+  border: 1px solid #dbe5f5;
 }
 
-/* 筛选栏 */
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--brand);
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+
+.hero h1 {
+  font-size: 30px;
+  line-height: 1.35;
+  margin: 0 0 12px;
+  color: #111827;
+}
+
+.hero-desc {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--muted);
+  margin: 0 0 22px;
+  max-width: 640px;
+}
+
+.hero-search {
+  max-width: 620px;
+}
+
+.hero-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+
+.hero-stat {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid #dbe5f5;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hero-stat strong {
+  font-size: 24px;
+  color: var(--brand);
+}
+
+.hero-stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .filter-bar {
-  background: #fff;
-  border-radius: var(--radius-lg);
-  padding: 14px 20px;
-  margin-bottom: 20px;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  margin-bottom: 22px;
+}
+
+.filter-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-wrap: wrap;
-  gap: 8px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border);
-  animation: fadeInUp 0.5s 0.08s ease-out both;
 }
-.filter-bar .el-divider { margin: 0 8px; }
-.filter-bar :deep(.el-tag) {
-  transition: all 0.2s;
-  font-weight: 500;
-}
-.filter-bar :deep(.el-tag:hover) { transform: translateY(-1px); }
 
-/* 文章卡片 — 顶部渐变条 + 悬浮阴影 */
-.article-card {
-  position: relative;
-  margin-bottom: 16px;
-  cursor: pointer;
-  animation: fadeInUp 0.5s ease-out both;
+.filter-label {
+  font-size: 13px;
+  color: var(--muted);
 }
-.article-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 3px;
-  background: var(--brand-gradient);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  opacity: 0;
-  transition: opacity 0.2s;
+
+.content-layout {
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 20px;
 }
-.article-card:hover { transform: translateY(-3px); }
-.article-card:hover::before { opacity: 1; }
-.article-header {
-  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
-  margin-bottom: 8px;
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 14px;
 }
-.article-header .title {
-  font-size: 17px;
+
+.section-head h2 {
+  font-size: 18px;
   margin: 0;
-  color: var(--text-primary);
-  font-weight: 600;
-  line-height: 1.4;
-  transition: color 0.2s;
 }
-.article-card:hover .title { color: var(--primary); }
-.tags { display: flex; gap: 6px; flex-shrink: 0; }
-.summary {
-  color: var(--text-secondary); font-size: 13.5px; line-height: 1.7;
-  margin: 4px 0 14px 0; overflow: hidden; display: -webkit-box;
-  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-}
-.article-footer {
-  display: flex; justify-content: space-between; align-items: center;
-  font-size: 12.5px; color: var(--text-muted);
-  padding-top: 12px;
-  border-top: 1px dashed var(--border);
-}
-.article-footer .stats { display: flex; gap: 14px; }
-.article-footer .stats span { display: inline-flex; align-items: center; gap: 3px; }
-.article-footer .stats .el-icon { font-size: 14px; }
 
-/* 侧边栏卡片 */
-.sidebar-card { margin-bottom: 16px; animation: fadeInUp 0.5s 0.12s ease-out both; }
-.sidebar-card :deep(.el-card__header) {
+.side-area {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.side-panel {
+  padding: 18px;
+}
+
+.side-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-primary);
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(135deg, rgba(59,130,246,0.04), rgba(139,92,246,0.04));
-}
-.hot-list { list-style: none; padding: 4px 0; margin: 0; }
-.hot-list li {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid #f4f6fa;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.hot-list li:last-child { border-bottom: none; }
-.hot-list li:hover { background: var(--bg-muted); }
-.hot-list li:hover .hot-title { color: var(--primary); }
-.rank {
-  width: 22px; height: 22px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: #eef0f4; color: var(--text-muted);
-  border-radius: 6px;
-  font-size: 12px; font-weight: 700;
-  flex-shrink: 0;
-}
-.rank.top3 {
-  background: var(--brand-gradient);
-  color: #fff;
-  box-shadow: 0 2px 6px rgba(59,130,246,0.3);
-}
-.hot-title {
-  flex: 1; font-size: 13.5px; color: var(--text-regular);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: color 0.15s;
+  margin-bottom: 12px;
 }
 
-.pagination { text-align: center; margin-top: 28px; }
+.keyword-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.keyword-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.keyword-item:hover {
+  background: #f3f7ff;
+}
+
+.keyword-rank {
+  width: 18px;
+  font-size: 12px;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.keyword-rank.top {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.keyword-text {
+  flex: 1;
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keyword-count {
+  font-size: 12px;
+  color: #9ca3af;
+}
+
+.side-desc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+.side-btn {
+  width: 100%;
+  margin: 0 0 8px;
+}
+
+.small {
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 24px;
+  }
+
+  .hero-side {
+    flex-direction: row;
+  }
+
+  .content-layout {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

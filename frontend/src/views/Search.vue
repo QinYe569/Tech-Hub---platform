@@ -1,141 +1,189 @@
 <template>
-  <div class="search-page">
-    <div class="search-header">
-      <h2>搜索：{{ keyword }}</h2>
-      <div class="filter-row">
-        <el-select v-model="categoryId" placeholder="技术分类" clearable style="width: 160px;" @change="doSearch">
-          <el-option v-for="c in categories" :key="c.categoryId" :label="c.categoryName" :value="c.categoryId" />
-        </el-select>
-        <el-select v-model="difficulty" placeholder="难度" clearable style="width: 140px;" @change="doSearch">
-          <el-option label="入门" :value="1" />
-          <el-option label="进阶" :value="2" />
-          <el-option label="高阶" :value="3" />
-        </el-select>
+  <div>
+    <AppHeader />
+    <main class="page-container">
+      <div class="search-head">
+        <h1 class="page-title">搜索技术内容</h1>
+        <p class="page-subtitle">支持标题、摘要与正文检索，可组合技术分类与学习难度筛选</p>
+
+        <div class="search-box">
+          <el-input
+            v-model="keyword"
+            size="large"
+            placeholder="输入关键词，例如 JWT、索引优化、Vue3"
+            clearable
+            @keyup.enter="handleSearch"
+          >
+            <template #append>
+              <el-button type="primary" @click="handleSearch">搜索</el-button>
+            </template>
+          </el-input>
+        </div>
+
+        <div class="filter-row">
+          <el-select v-model="filters.categoryId" placeholder="全部分类" clearable style="width: 150px" @change="reload">
+            <el-option v-for="item in CATEGORIES" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <el-select v-model="filters.difficulty" placeholder="全部难度" clearable style="width: 130px" @change="reload">
+            <el-option v-for="item in DIFFICULTIES" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>
+          <el-radio-group v-model="filters.sort" @change="reload">
+            <el-radio-button v-for="item in SORT_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+          </el-radio-group>
+        </div>
       </div>
-    </div>
 
-    <div v-if="articles.length === 0" class="empty">
-      <el-empty description="没有找到相关结果">
-        <el-button type="primary" @click="$router.push('/home')">返回首页</el-button>
-      </el-empty>
-    </div>
-
-    <el-card
-      v-for="item in articles"
-      :key="item.articleId"
-      class="result-card"
-      shadow="hover"
-      @click="goDetail(item.articleId)"
-    >
-      <h3 class="title">{{ item.title }}</h3>
-      <p class="summary">{{ item.summary }}</p>
-      <div class="meta">
-        <el-tag size="small" type="info">{{ getCategoryName(item.categoryId) }}</el-tag>
-        <span class="stat"><el-icon><View /></el-icon> {{ item.viewCount }}</span>
-        <span class="stat">{{ formatTime(item.createTime) }}</span>
+      <div class="result-head">
+        <h2>{{ hasKeyword ? `“${activeKeyword}” 的搜索结果` : '全部内容' }}</h2>
+        <span class="muted">共 {{ total }} 条</span>
       </div>
-    </el-card>
 
-    <div v-if="total > 0" class="pagination">
-      <el-pagination
-        v-model:current-page="page"
-        :page-size="10"
-        :total="total"
-        layout="prev, pager, next, jumper"
-        @current-change="doSearch"
-      />
-    </div>
+      <div v-loading="loading" class="card-grid">
+        <ArticleCard v-for="item in list" :key="item.articleId" :article="item" />
+      </div>
+
+      <div v-if="!loading && list.length === 0" class="empty-box">
+        <h3>未搜索到相关内容</h3>
+        <p>换一个关键词，或清除分类与难度筛选后再试</p>
+      </div>
+
+      <div v-if="total > filters.pageSize" class="pager">
+        <el-pagination
+          v-model:current-page="filters.pageNum"
+          :page-size="filters.pageSize"
+          :total="total"
+          layout="prev, pager, next"
+          background
+          @current-change="loadList"
+        />
+      </div>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
-import { publicApi } from '../api'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import AppHeader from '../components/AppHeader.vue'
+import ArticleCard from '../components/ArticleCard.vue'
+import { searchArticles } from '../api/article'
+import { CATEGORIES, DIFFICULTIES, SORT_OPTIONS } from '../constants'
 
-const router = useRouter()
 const route = useRoute()
-const keyword = ref(route.query.keyword || '')
-const categories = ref([])
-const articles = ref([])
+const router = useRouter()
+const keyword = ref('')
+const activeKeyword = ref('')
+const loading = ref(false)
+const list = ref([])
 const total = ref(0)
-const page = ref(1)
-const categoryId = ref(null)
-const difficulty = ref(null)
 
-async function doSearch() {
-  const data = await publicApi.search({
-    keyword: keyword.value,
-    categoryId: categoryId.value,
-    difficulty: difficulty.value,
-    page: page.value
-  })
-  articles.value = data.records || []
-  total.value = data.total || 0
+const filters = reactive({
+  pageNum: 1,
+  pageSize: 12,
+  categoryId: undefined,
+  difficulty: undefined,
+  sort: 'latest'
+})
+
+const hasKeyword = computed(() => Boolean(activeKeyword.value))
+
+function syncKeyword() {
+  const value = typeof route.query.keyword === 'string' ? route.query.keyword : ''
+  keyword.value = value
 }
 
-function getCategoryName(id) {
-  const c = categories.value.find(c => c.categoryId === id)
-  return c ? c.categoryName : '-'
+async function loadList() {
+  if (!activeKeyword.value.trim()) {
+    list.value = []
+    total.value = 0
+    return
+  }
+  loading.value = true
+  try {
+    const res = await searchArticles({
+      keyword: activeKeyword.value.trim(),
+      categoryId: filters.categoryId,
+      difficulty: filters.difficulty,
+      sort: filters.sort,
+      pageNum: filters.pageNum,
+      pageSize: filters.pageSize
+    })
+    if (res.code !== 200 || !res.data) return
+    list.value = res.data.list || []
+    total.value = res.data.total || 0
+  } finally {
+    loading.value = false
+  }
 }
-function formatTime(t) { return t ? t.substring(0, 16).replace('T', ' ') : '' }
-function goDetail(id) { router.push(`/article/${id}`) }
 
-onMounted(async () => {
-  categories.value = await publicApi.categories()
-  await doSearch()
+function handleSearch() {
+  const value = keyword.value.trim()
+  if (!value) {
+    router.push('/search')
+    return
+  }
+  router.push({ path: '/search', query: { keyword: value } })
+}
+
+function reload() {
+  filters.pageNum = 1
+  loadList()
+}
+
+watch(
+  () => route.query.keyword,
+  () => {
+    syncKeyword()
+    activeKeyword.value = keyword.value
+    filters.pageNum = 1
+    loadList()
+  }
+)
+
+onMounted(() => {
+  syncKeyword()
+  activeKeyword.value = keyword.value
+  loadList()
 })
 </script>
 
 <style scoped>
-.search-header {
-  margin-bottom: 20px;
-  padding: 20px 24px;
+.search-head {
   background: #fff;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 26px;
+  margin-bottom: 22px;
 }
-.search-header h2 {
-  margin: 0 0 12px 0;
-  font-size: 20px;
-  color: var(--text-primary);
-  font-weight: 600;
+
+.search-box {
+  max-width: 720px;
+  margin-bottom: 16px;
 }
-.filter-row { display: flex; gap: 12px; }
-.empty {
-  background: #fff; border-radius: var(--radius-lg);
-  padding: 60px 20px; border: 1px solid var(--border);
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.result-card {
-  position: relative;
+
+.result-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   margin-bottom: 14px;
-  cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
-  border-radius: var(--radius-lg) !important;
 }
-.result-card::before {
-  content: '';
-  position: absolute; top: 0; left: 0; right: 0;
-  height: 3px; background: var(--brand-gradient);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  opacity: 0; transition: opacity 0.2s;
+
+.result-head h2 {
+  font-size: 17px;
+  margin: 0;
+  color: var(--ink);
 }
-.result-card:hover { transform: translateY(-2px); border-color: transparent !important; }
-.result-card:hover::before { opacity: 1; }
-.result-card:hover .title { color: var(--primary); }
-.title {
-  margin: 0 0 8px 0; font-size: 17px;
-  color: var(--text-primary); font-weight: 600;
-  transition: color 0.2s;
+
+.empty-box h3 {
+  font-size: 16px;
+  margin: 0 0 6px;
+  color: var(--ink);
 }
-.summary { color: var(--text-secondary); margin: 0 0 10px 0; font-size: 13.5px; line-height: 1.65; }
-.meta {
-  display: flex; gap: 14px; align-items: center;
-  color: var(--text-muted); font-size: 12.5px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--border);
-}
-.stat { display: inline-flex; align-items: center; gap: 3px; }
-.pagination { text-align: center; margin-top: 28px; }
 </style>

@@ -1,0 +1,144 @@
+:root {
+  --brand: #1f6feb;
+  --brand-dark: #175bc4;
+  --teal: #0f766e;
+  --ink: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --bg: #f5f7fa;
+  --card: #ffffff;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.page-container {
+  width: min(1200px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 24px 0 48px;
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px;
+}
+
+.page-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.page-subtitle {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.mono {
+  font-family: Consolas, Monaco, monospace;
+}
+
+.article-content {
+  line-height: 1.85;
+  font-size: 15px;
+  color: #222;
+  overflow-wrap: anywhere;
+}
+
+.article-content h2 {
+  font-size: 18px;
+  margin: 24px 0 10px;
+  padding-left: 10px;
+  border-left: 4px solid var(--brand);
+}
+
+.article-content h3 {
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+
+.article-content p {
+  margin: 10px 0;
+}
+
+.article-content pre {
+  background: #f6f8fa;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+  padding: 14px;
+  overflow-x: auto;
+}
+
+.article-content code {
+  font-family: Consolas, Monaco, monospace;
+  font-size: 13px;
+}
+
+.article-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+.article-content table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.article-content table th,
+.article-content table td {
+  border: 1px solid #ddd;
+  padding: 6px 10px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.empty-box {
+  padding: 48px 0;
+  text-align: center;
+  color: var(--muted);
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0 0;
+}
+
+@media (max-width: 720px) {
+  .page-container {
+    width: calc(100% - 24px);
+    padding-top: 16px;
+  }
+}

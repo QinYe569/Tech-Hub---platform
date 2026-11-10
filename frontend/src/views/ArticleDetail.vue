@@ -1,238 +1,435 @@
 <template>
-  <div v-if="article" class="article-detail">
-    <el-card class="content-card">
-      <h1 class="title">{{ article.title }}</h1>
-
-      <div class="meta">
-        <el-tag size="small" :type="article.contentType === 1 ? 'success' : 'warning'">
-          {{ article.contentType === 1 ? '站内原创' : '外部聚合' }}
-        </el-tag>
-        <el-tag v-if="article.categoryId" size="small" type="info">{{ getCategoryName(article.categoryId) }}</el-tag>
-        <el-tag v-if="article.difficulty" size="small" :type="diffType(article.difficulty)">{{ diffLabel(article.difficulty) }}</el-tag>
-        <span class="author" v-if="article.contentType === 2 && article.sourceAuthor">作者：{{ article.sourceAuthor }}</span>
-        <span class="time">发布于 {{ formatTime(article.createTime) }}</span>
-        <span class="views"><el-icon><View /></el-icon> {{ article.viewCount }}</span>
-      </div>
-
-      <div v-if="article.summary" class="summary">
-        <strong>摘要：</strong>{{ article.summary }}
-      </div>
-
-      <!-- 外部聚合资源：显示跳转按钮 -->
-      <div v-if="article.contentType === 2 && article.resourceMode === 2" class="aggregate-box">
-        <el-alert type="info" :closable="false">
-          <template #title>
-            这是一篇外部聚合资源，完整内容请访问原文链接：
-            <a :href="article.sourceUrl" target="_blank" style="color: #409eff;">{{ article.sourceUrl }}</a>
-          </template>
-        </el-alert>
-        <el-button type="primary" @click="openSource">
-          <el-icon><Link /></el-icon> 前往原文阅读
-        </el-button>
-      </div>
-
-      <!-- 全文内容 -->
-      <div v-else class="article-body" v-html="article.content" />
-
-      <div class="actions" v-if="article.contentType === 1">
-        <el-button @click="toggleCollect" :type="interaction.collected ? 'primary' : 'default'">
-          <el-icon><Collection /></el-icon> {{ interaction.collected ? '已收藏' : '收藏' }}
-        </el-button>
-        <el-button @click="toggleLike" :type="interaction.liked ? 'danger' : 'default'">
-          <el-icon><Star /></el-icon> {{ interaction.liked ? '已点赞' : '点赞' }} ({{ article.likeCount }})
-        </el-button>
-        <el-button type="success" @click="exportPdf">
-          <el-icon><Download /></el-icon> 导出 PDF
-        </el-button>
-      </div>
-    </el-card>
-
-    <!-- 评论 -->
-    <el-card class="comment-card">
-      <template #header><strong>💬 评论 ({{ comments.length }})</strong></template>
-      <div v-if="userStore.token" class="comment-input">
-        <el-input v-model="commentText" type="textarea" :rows="3" placeholder="写下你的评论..." maxlength="500" show-word-limit />
-        <div style="text-align: right; margin-top: 8px;">
-          <el-button type="primary" @click="submitComment">发表评论</el-button>
-        </div>
-      </div>
-      <div v-else class="comment-input">
-        <el-alert type="info" :closable="false" show-icon>
-          <template #title><router-link to="/login">登录</router-link>后可发表评论</template>
-        </el-alert>
-      </div>
-
-      <div class="comment-list" v-if="comments.length">
-        <div v-for="c in comments" :key="c.commentId" class="comment-item">
-          <el-avatar :size="32">{{ c.nickname?.[0] || c.username?.[0] || 'U' }}</el-avatar>
-          <div class="comment-body">
-            <div class="comment-meta">
-              <strong>{{ c.nickname || c.username }}</strong>
-              <span class="comment-time">{{ formatTime(c.createTime) }}</span>
+  <div>
+    <AppHeader />
+    <main class="page-container">
+      <div v-loading="loading" class="detail-wrap">
+        <template v-if="article">
+          <section class="article-head panel">
+            <div class="tag-row">
+              <span class="category">{{ article.categoryName || categoryName(article.categoryId) }}</span>
+              <span class="difficulty">{{ difficultyName(article.difficulty) }}</span>
+              <span v-if="article.resourceMode === 2" class="external">{{ article.sourceName || '外部资源' }}</span>
+              <el-tag v-if="article.isAuthor" :type="statusMeta(article.status).type" effect="light" size="small">
+                {{ statusMeta(article.status).label }}
+              </el-tag>
+              <el-tag v-if="article.isAuthor" :type="visibilityMeta(article.visibility).type" effect="plain" size="small">
+                {{ visibilityMeta(article.visibility).label }}
+              </el-tag>
             </div>
-            <p class="comment-text">{{ c.content }}</p>
-          </div>
+
+            <h1 class="article-title">{{ article.title }}</h1>
+
+            <div class="article-meta">
+              <span>{{ article.authorName || '平台精选' }}</span>
+              <span>{{ article.createTime }}</span>
+              <span>浏览 {{ article.viewCount || 0 }}</span>
+              <span>评论 {{ article.commentCount || 0 }}</span>
+            </div>
+
+            <div class="action-bar">
+              <el-button :type="article.liked ? 'primary' : 'default'" @click="toggleLike">
+                {{ article.liked ? '已点赞' : '点赞' }} {{ article.likeCount || 0 }}
+              </el-button>
+              <el-button :type="article.collected ? 'success' : 'default'" @click="toggleCollect">
+                {{ article.collected ? '已收藏' : '收藏' }} {{ article.collectCount || 0 }}
+              </el-button>
+              <el-button v-if="article.isAuthor && article.status === 1" @click="handleExport">导出 PDF</el-button>
+              <el-button v-if="article.isAuthor && (article.status === -1 || article.status === 2)" @click="goEdit">编辑文章</el-button>
+            </div>
+          </section>
+
+          <section class="article-body panel">
+            <div v-if="article.resourceMode === 2" class="external-box">
+              <h2>外部聚合资源</h2>
+              <p>{{ article.summary || '该资源仅收录标题、摘要与原文链接。' }}</p>
+              <p v-if="article.sourceAuthor" class="muted">原文作者：{{ article.sourceAuthor }}</p>
+              <el-button type="primary" @click="openSource">阅读原文</el-button>
+            </div>
+            <div v-else class="article-content" v-html="safeContent"></div>
+
+            <div v-if="article.status !== 1 && article.isAuthor" class="author-tip">
+              <el-alert
+                :title="article.status === -1 ? '当前为草稿，仅自己可见' : article.status === 0 ? '当前待审核，审核通过后其他用户才可见' : '文章已被驳回，请修改后重新提交'"
+                :type="article.status === 2 ? 'error' : 'warning'"
+                :closable="false"
+                show-icon
+              />
+              <p v-if="article.rejectReason" class="reject-reason">驳回理由：{{ article.rejectReason }}</p>
+            </div>
+          </section>
+
+          <section class="comment-section panel">
+            <div class="comment-head">
+              <h2>评论 {{ article.commentCount || 0 }}</h2>
+            </div>
+
+            <div v-if="loggedIn" class="comment-form">
+              <el-input
+                v-model="commentText"
+                type="textarea"
+                :rows="3"
+                maxlength="500"
+                show-word-limit
+                placeholder="写下你的问题或想法，评论内容会经过过滤后展示"
+              />
+              <div class="comment-form-foot">
+                <el-button type="primary" :loading="submitting" @click="submitComment">发表评论</el-button>
+              </div>
+            </div>
+            <div v-else class="login-tip">
+              <span>登录后才能发表评论</span>
+              <el-button text type="primary" @click="goLogin">去登录</el-button>
+            </div>
+
+            <div v-loading="commentLoading" class="comment-list">
+              <div v-for="item in comments" :key="item.commentId" class="comment-item">
+                <div class="comment-meta">
+                  <span class="comment-user">{{ item.username }}</span>
+                  <span class="muted">{{ item.createTime }}</span>
+                  <el-button
+                    v-if="item.userId === currentUserId()"
+                    text
+                    type="danger"
+                    size="small"
+                    @click="removeComment(item)"
+                  >
+                    删除
+                  </el-button>
+                </div>
+                <p class="comment-content">{{ item.content }}</p>
+              </div>
+              <el-empty v-if="!commentLoading && comments.length === 0" description="还没有评论，来抢沙发" />
+            </div>
+
+            <div v-if="commentTotal > commentQuery.pageSize" class="pager">
+              <el-pagination
+                v-model:current-page="commentQuery.pageNum"
+                :page-size="commentQuery.pageSize"
+                :total="commentTotal"
+                layout="prev, pager, next"
+                background
+                @current-change="loadComments"
+              />
+            </div>
+          </section>
+        </template>
+
+        <div v-else-if="!loading" class="empty-box panel">
+          <h2>文章不存在或不可访问</h2>
+          <p>可能已被删除、未通过审核，或作者将其设为私密。</p>
+          <el-button type="primary" @click="router.push('/')">返回首页</el-button>
         </div>
       </div>
-      <el-empty v-else description="暂无评论" :image-size="80" />
-    </el-card>
+    </main>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { publicApi, interactionApi } from '../api'
-import { useUserStore } from '../store/user'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AppHeader from '../components/AppHeader.vue'
+import { exportArticlePdf, getArticleDetail, getComments, recordSourceClick } from '../api/article'
+import { addComment, collectArticle, deleteComment, likeArticle, uncollectArticle, unlikeArticle } from '../api/interaction'
+import { categoryName, difficultyName, statusMeta, visibilityMeta } from '../constants'
+import { currentUserId, isLoggedIn } from '../utils/auth'
+import { sanitizeHtml } from '../utils/sanitize'
+import { downloadBase64File } from '../utils/download'
 
 const route = useRoute()
-const userStore = useUserStore()
+const router = useRouter()
+const loading = ref(false)
 const article = ref(null)
-const categories = ref([])
-const comments = ref([])
-const commentText = ref('')
-const interaction = reactive({ collected: false, liked: false })
+const loggedIn = computed(() => isLoggedIn())
 
-async function load() {
-  article.value = await publicApi.detail(route.params.id)
-  categories.value = await publicApi.categories()
-  comments.value = await interactionApi.comments(route.params.id)
-  if (userStore.token) {
-    const s = await interactionApi.status(route.params.id)
-    interaction.collected = s.collected
-    interaction.liked = s.liked
+const comments = ref([])
+const commentTotal = ref(0)
+const commentLoading = ref(false)
+const commentText = ref('')
+const submitting = ref(false)
+const commentQuery = reactive({ pageNum: 1, pageSize: 10 })
+
+const safeContent = computed(() => sanitizeHtml(article.value ? article.value.content : ''))
+
+async function loadDetail() {
+  loading.value = true
+  try {
+    const res = await getArticleDetail(route.params.id)
+    if (res.code === 200 && res.data) {
+      article.value = res.data
+    } else {
+      article.value = null
+    }
+  } finally {
+    loading.value = false
   }
 }
 
-function getCategoryName(id) {
-  const c = categories.value.find(c => c.categoryId === id)
-  return c ? c.categoryName : '-'
+async function loadComments() {
+  if (!article.value) return
+  commentLoading.value = true
+  try {
+    const res = await getComments(article.value.articleId, {
+      pageNum: commentQuery.pageNum,
+      pageSize: commentQuery.pageSize
+    })
+    if (res.code === 200 && res.data) {
+      comments.value = res.data.list || []
+      commentTotal.value = res.data.total || 0
+    }
+  } finally {
+    commentLoading.value = false
+  }
 }
-function diffLabel(d) { return { 1: '入门', 2: '进阶', 3: '高阶' }[d] || '' }
-function diffType(d) { return { 1: 'success', 2: 'warning', 3: 'danger' }[d] || 'info' }
-function formatTime(t) { return t ? t.substring(0, 16).replace('T', ' ') : '' }
 
-function openSource() { window.open(article.value.sourceUrl, '_blank') }
+function requireLogin() {
+  if (isLoggedIn()) return true
+  ElMessage.warning('请先登录')
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+  return false
+}
+
+async function toggleLike() {
+  if (!requireLogin() || !article.value) return
+  const id = article.value.articleId
+  const res = article.value.liked ? await unlikeArticle(id) : await likeArticle(id)
+  if (res.code !== 200 || !res.data) return
+  article.value.liked = res.data.liked
+  article.value.likeCount = res.data.likeCount
+}
 
 async function toggleCollect() {
-  if (!userStore.token) { ElMessage.warning('请先登录'); return }
-  const r = await interactionApi.toggleCollect(article.value.articleId)
-  interaction.collected = r.collected
-  article.value.collectCount = (article.value.collectCount || 0) + (r.collected ? 1 : -1)
-  ElMessage.success(r.collected ? '已收藏' : '已取消收藏')
-}
-async function toggleLike() {
-  if (!userStore.token) { ElMessage.warning('请先登录'); return }
-  const r = await interactionApi.toggleLike(article.value.articleId)
-  interaction.liked = r.liked
-  article.value.likeCount = (article.value.likeCount || 0) + (r.liked ? 1 : -1)
-  ElMessage.success(r.liked ? '已点赞' : '已取消点赞')
-}
-function exportPdf() {
-  const url = `http://localhost:8080/api/article/${article.value.articleId}/pdf`
-  const token = localStorage.getItem('token')
-  const link = document.createElement('a')
-  link.href = url + (token ? '?token=' + token : '')
-  link.setAttribute('download', '')
-  // 直接创建带 header 的 fetch 方式太麻烦，这里使用 axios 方式
-  import('axios').then(async ({ default: axios }) => {
-    const res = await axios.get(url, {
-      responseType: 'blob',
-      headers: token ? { Authorization: 'Bearer ' + token } : {}
-    })
-    const blob = new Blob([res.data], { type: 'application/pdf' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = article.value.title + '.pdf'
-    a.click()
-  })
+  if (!requireLogin() || !article.value) return
+  const id = article.value.articleId
+  const res = article.value.collected ? await uncollectArticle(id) : await collectArticle(id)
+  if (res.code !== 200 || !res.data) return
+  article.value.collected = res.data.collected
+  article.value.collectCount = res.data.collectCount
+  ElMessage.success(res.data.collected ? '已加入收藏' : '已取消收藏')
 }
 
 async function submitComment() {
-  if (!commentText.value.trim()) { ElMessage.warning('评论内容不能为空'); return }
-  await interactionApi.addComment({ articleId: article.value.articleId, content: commentText.value.trim() })
-  commentText.value = ''
-  comments.value = await interactionApi.comments(article.value.articleId)
-  ElMessage.success('评论成功')
+  if (!requireLogin() || !article.value) return
+  const content = commentText.value.trim()
+  if (!content) {
+    ElMessage.warning('评论内容不能为空')
+    return
+  }
+  submitting.value = true
+  try {
+    const res = await addComment(article.value.articleId, content)
+    if (res.code !== 200) return
+    commentText.value = ''
+    commentQuery.pageNum = 1
+    await loadComments()
+    article.value.commentCount = (article.value.commentCount || 0) + 1
+    ElMessage.success('评论成功')
+  } finally {
+    submitting.value = false
+  }
 }
 
-onMounted(load)
+async function removeComment(item) {
+  try {
+    await ElMessageBox.confirm('确定删除这条评论吗？', '删除评论', { type: 'warning' })
+  } catch (e) {
+    return
+  }
+  const res = await deleteComment(item.commentId)
+  if (res.code !== 200) return
+  article.value.commentCount = Math.max((article.value.commentCount || 1) - 1, 0)
+  await loadComments()
+  ElMessage.success('评论已删除')
+}
+
+async function handleExport() {
+  if (!article.value) return
+  const res = await exportArticlePdf(article.value.articleId)
+  if (res.code !== 200 || !res.data) return
+  const ok = downloadBase64File(res.data.contentBase64, res.data.fileName, res.data.contentType)
+  if (ok) ElMessage.success('PDF 已开始下载')
+}
+
+async function openSource() {
+  if (!article.value || !article.value.sourceUrl) return
+  await recordSourceClick(article.value.articleId)
+  window.open(article.value.sourceUrl, '_blank', 'noopener,noreferrer')
+}
+
+function goEdit() {
+  if (!article.value) return
+  router.push(`/editor/${article.value.articleId}`)
+}
+
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+}
+
+watch(
+  () => route.params.id,
+  () => {
+    commentQuery.pageNum = 1
+    article.value = null
+    loadDetail().then(loadComments)
+  }
+)
+
+onMounted(() => {
+  loadDetail().then(loadComments)
+})
 </script>
 
 <style scoped>
-.content-card { margin-bottom: 16px; animation: fadeInUp 0.5s ease-out both; }
-.title {
-  font-size: 28px; margin: 0 0 16px 0; line-height: 1.4;
-  color: var(--text-primary); font-weight: 700;
+.detail-wrap {
+  max-width: 920px;
+  margin: 0 auto;
 }
-.meta {
-  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-  margin-bottom: 18px; font-size: 13px; color: var(--text-muted);
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--border);
+
+.tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.summary {
-  background: linear-gradient(135deg, rgba(59,130,246,0.05), rgba(139,92,246,0.05));
-  padding: 14px 18px; border-radius: var(--radius-md);
-  margin: 16px 0; color: var(--text-regular);
-  font-size: 14px; line-height: 1.7;
-  border-left: 3px solid var(--primary);
+
+.category {
+  font-size: 12px;
+  color: var(--brand);
+  background: #eff5ff;
+  padding: 3px 9px;
+  border-radius: 4px;
 }
-.aggregate-box {
-  margin: 16px 0;
-  padding: 20px;
-  border-radius: var(--radius-md);
-  background: #f8fafc;
-  text-align: center;
-  border: 1px dashed var(--border-strong);
+
+.difficulty,
+.external {
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  padding: 3px 9px;
+  border-radius: 4px;
 }
-.aggregate-box .el-button { margin-top: 14px; }
+
+.external {
+  color: var(--teal);
+  background: #f0faf8;
+  border-color: #cce7e2;
+}
+
+.article-title {
+  font-size: 26px;
+  line-height: 1.45;
+  margin: 16px 0 12px;
+  color: #111827;
+}
+
+.article-meta {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.action-bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.article-head {
+  margin-bottom: 16px;
+}
+
 .article-body {
-  font-size: 15px; line-height: 1.95; color: var(--text-primary);
+  margin-bottom: 16px;
+  padding: 28px 32px;
 }
-.article-body :deep(h1) { font-size: 24px; margin: 28px 0 14px 0; font-weight: 700; }
-.article-body :deep(h2) { font-size: 20px; margin: 24px 0 12px 0; font-weight: 700; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-.article-body :deep(h3) { font-size: 17px; margin: 20px 0 10px 0; font-weight: 600; color: var(--text-primary); }
-.article-body :deep(p) { margin-bottom: 14px; }
-.article-body :deep(pre) {
-  background: #0f172a; color: #e2e8f0;
-  padding: 16px 18px; border-radius: var(--radius-md);
-  overflow-x: auto; font-size: 13px; line-height: 1.6;
-  margin: 14px 0;
-}
-.article-body :deep(code) {
-  background: rgba(59,130,246,0.1); color: #2563eb;
-  padding: 2px 7px; border-radius: 4px; font-size: 13px;
-  font-family: 'JetBrains Mono', Consolas, monospace;
-}
-.article-body :deep(pre code) {
-  background: transparent; color: inherit; padding: 0;
-}
-.article-body :deep(img) { max-width: 100%; border-radius: var(--radius-sm); margin: 8px 0; }
-.article-body :deep(blockquote) {
-  border-left: 4px solid var(--primary);
-  background: var(--bg-muted);
-  padding: 10px 16px; margin: 14px 0;
-  color: var(--text-secondary); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-}
-.article-body :deep(ul), .article-body :deep(ol) { padding-left: 22px; margin-bottom: 14px; }
-.article-body :deep(li) { margin-bottom: 6px; }
 
-.actions {
-  display: flex; gap: 12px; margin-top: 28px;
-  padding-top: 20px; border-top: 1px solid var(--border);
+.external-box h2 {
+  font-size: 17px;
+  margin: 0 0 10px;
 }
-.actions .el-button { transition: all 0.2s; }
-.actions .el-button:hover { transform: translateY(-1px); }
 
-.comment-input { margin-bottom: 20px; }
+.external-box p {
+  color: #4b5563;
+  line-height: 1.8;
+}
+
+.author-tip {
+  margin-top: 24px;
+}
+
+.reject-reason {
+  margin: 10px 0 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+.comment-section {
+  padding: 24px 28px;
+}
+
+.comment-head h2 {
+  font-size: 17px;
+  margin: 0 0 14px;
+}
+
+.comment-form-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.login-tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.comment-list {
+  min-height: 60px;
+}
+
 .comment-item {
-  display: flex; gap: 12px; padding: 16px 0;
-  border-bottom: 1px solid #f4f6fa;
+  padding: 14px 0;
+  border-top: 1px solid #f0f2f5;
 }
-.comment-body { flex: 1; }
-.comment-meta { font-size: 13px; margin-bottom: 6px; }
-.comment-meta .comment-time { color: var(--text-muted); margin-left: 10px; font-size: 12px; }
-.comment-text { color: var(--text-regular); margin: 0; font-size: 14px; line-height: 1.7; }
+
+.comment-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.comment-user {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.comment-content {
+  margin: 7px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: #374151;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .article-body,
+  .comment-section {
+    padding: 18px;
+  }
+
+  .article-title {
+    font-size: 21px;
+  }
+}
 </style>
