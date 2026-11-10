@@ -10,7 +10,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/tech_share_platform?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
     username: root
-    password: "060424"
+    password: "root"
 
   # Redis 缓存
   data:
@@ -43,6 +43,6 @@ mybatis-plus:
 # 业务自定义配置
 techshare:
   jwt:
-    secret: tech-share-platform-jwt-secret-key-2026
+    secret: techshareplatformjwtsecretkey2026thisisalongenoughsecretforhs512algorithm1234567890
     expire: 86400000
     header: Authorization
