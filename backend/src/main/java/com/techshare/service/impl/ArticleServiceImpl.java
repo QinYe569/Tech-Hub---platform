@@ -32,7 +32,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private BehaviorService behaviorService;
 
     @Override
-    public IPage<Map<String, Object>> pagePublicArticles(Page<Article> page, Long categoryId, Integer difficulty, String keyword) {
+    public IPage<Map<String, Object>> pagePublicArticles(Page<Article> page, Long categoryId, Integer difficulty, String keyword, String sort) {
         LambdaQueryWrapper<Article> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(Article::getStatus, 1)
                .eq(Article::getVisibility, 1);
@@ -45,10 +45,22 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w.like(Article::getTitle, keyword)
-                    .or().like(Article::getSummary, keyword));
+                    .or().like(Article::getSummary, keyword)
+                    .or().like(Article::getContent, keyword));
         }
-        wrapper.orderByDesc(Article::getIsFeatured)
-               .orderByDesc(Article::getCreateTime);
+        if ("hot".equals(sort)) {
+            wrapper.orderByDesc(Article::getViewCount)
+                   .orderByDesc(Article::getLikeCount)
+                   .orderByDesc(Article::getCreateTime)
+                   .orderByDesc(Article::getArticleId);
+        } else if ("latest".equals(sort)) {
+            wrapper.orderByDesc(Article::getCreateTime)
+                   .orderByDesc(Article::getArticleId);
+        } else {
+            wrapper.orderByDesc(Article::getIsFeatured)
+                   .orderByDesc(Article::getCreateTime)
+                   .orderByDesc(Article::getArticleId);
+        }
 
         IPage<Article> articlePage = this.page(page, wrapper);
         return convertPage(articlePage);
@@ -60,34 +72,34 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (article == null) {
             throw new BusinessException("文章不存在");
         }
-        // 权限检查：私密内容只有作者或管理员可看
         Long currentUserId = UserContext.getUserId();
-        if (article.getVisibility() == 0) {
+        boolean isOwner = currentUserId != null && currentUserId.equals(article.getAuthorId());
+        boolean isPublic = Integer.valueOf(1).equals(article.getStatus())
+                && Integer.valueOf(1).equals(article.getVisibility());
+        if (!isPublic && !isOwner && !UserContext.isAdmin()) {
             if (currentUserId == null) {
                 throw new BusinessException(401, "未登录");
             }
-            if (!currentUserId.equals(article.getAuthorId()) && !UserContext.isAdmin()) {
-                throw new BusinessException(403, "无权查看");
-            }
+            throw new BusinessException(403, "无权查看");
         }
-        // 浏览量+1
-        this.update(new LambdaUpdateWrapper<Article>()
-                .eq(Article::getArticleId, articleId)
-                .setSql("view_count = view_count + 1"));
+        if (isPublic) {
+            this.update(new LambdaUpdateWrapper<Article>()
+                    .eq(Article::getArticleId, articleId)
+                    .setSql("view_count = view_count + 1"));
+            behaviorService.recordBehavior(1, articleId, null, null);
+        }
 
-        // 记录浏览行为
-        behaviorService.recordBehavior(1, articleId, null, null);
-
-        return convertOne(article);
+        Map<String, Object> result = convertOne(article);
+        result.put("isAuthor", isOwner);
+        return result;
     }
 
     @Override
-    public IPage<Map<String, Object>> search(Page<Article> page, String keyword, Long categoryId, Integer difficulty) {
-        // 记录搜索行为
+    public IPage<Map<String, Object>> search(Page<Article> page, String keyword, Long categoryId, Integer difficulty, String sort) {
         if (StringUtils.hasText(keyword)) {
-            behaviorService.recordBehavior(2, null, null, keyword);
+            behaviorService.recordBehavior(2, null, null, keyword.trim());
         }
-        return pagePublicArticles(page, categoryId, difficulty, keyword);
+        return pagePublicArticles(page, categoryId, difficulty, keyword, sort);
     }
 
     @Override
@@ -104,8 +116,13 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         article.setSourceUrl(null);
         article.setDedupeHash(null);
         if (article.getStatus() == null) {
-            article.setStatus(1); // 原创直接通过
+            article.setStatus(-1);
         }
+        if (article.getStatus() != -1 && article.getStatus() != 0) {
+            throw new BusinessException("原创文章只能保存为草稿或提交审核");
+        }
+        article.setRejectReason(null);
+        article.setIsFeatured(0);
         if (article.getVisibility() == null) {
             article.setVisibility(1);
         }
@@ -113,7 +130,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (article.getLikeCount() == null) article.setLikeCount(0);
         if (article.getCollectCount() == null) article.setCollectCount(0);
         if (article.getCommentCount() == null) article.setCommentCount(0);
-        if (article.getIsFeatured() == null) article.setIsFeatured(0);
 
         // 自动生成摘要
         if (!StringUtils.hasText(article.getSummary()) && StringUtils.hasText(article.getContent())) {
@@ -148,11 +164,23 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         update.setCategoryId(article.getCategoryId());
         update.setDifficulty(article.getDifficulty());
         update.setVisibility(article.getVisibility());
+        if (article.getStatus() == null || (article.getStatus() != -1 && article.getStatus() != 0)) {
+            throw new BusinessException("文章只能保存为草稿或提交审核");
+        }
+        update.setStatus(article.getStatus());
+        if (article.getStatus() == 0) {
+            update.setRejectReason(null);
+        }
         if (!StringUtils.hasText(update.getSummary()) && StringUtils.hasText(update.getContent())) {
             String plainText = update.getContent().replaceAll("<[^>]+>", "").trim();
             update.setSummary(plainText.length() > 200 ? plainText.substring(0, 200) + "…" : plainText);
         }
         this.updateById(update);
+        if (article.getStatus() == 0) {
+            this.update(new LambdaUpdateWrapper<Article>()
+                    .eq(Article::getArticleId, existing.getArticleId())
+                    .set(Article::getRejectReason, null));
+        }
     }
 
     @Override
@@ -173,8 +201,32 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     }
 
     @Override
-    public IPage<Article> pageMyArticles(Page<Article> page, Integer status) {
+    @Transactional
+    public Map<String, Object> setVisibility(Long articleId, Integer visibility) {
         Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new BusinessException(401, "未登录");
+        }
+        if (visibility == null || (visibility != 0 && visibility != 1)) {
+            throw new BusinessException("可见性参数不合法");
+        }
+        Article existing = this.getById(articleId);
+        if (existing == null) {
+            throw new BusinessException("文章不存在");
+        }
+        if (!userId.equals(existing.getAuthorId()) && !UserContext.isAdmin()) {
+            throw new BusinessException(403, "无权修改");
+        }
+        this.update(new LambdaUpdateWrapper<Article>()
+                .eq(Article::getArticleId, articleId)
+                .set(Article::getVisibility, visibility));
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("visibility", visibility);
+        return data;
+    }
+
+    @Override
+    public IPage<Article> pageMyArticles(Page<Article> page, Integer status) {        Long userId = UserContext.getUserId();
         if (userId == null) {
             throw new BusinessException(401, "未登录");
         }
@@ -197,21 +249,32 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (article == null) {
             throw new BusinessException("文章不存在");
         }
-        article.setStatus(status);
-        if (status == 2) {
-            article.setRejectReason(reason);
+        if (!Integer.valueOf(0).equals(article.getStatus())) {
+            throw new BusinessException("仅待审核文章可执行审核");
         }
-        this.updateById(article);
+        if (status == null || (status != 1 && status != 2)) {
+            throw new BusinessException("审核状态不合法");
+        }
+        if (status == 2 && !StringUtils.hasText(reason)) {
+            throw new BusinessException("驳回文章必须填写理由");
+        }
+        this.update(new LambdaUpdateWrapper<Article>()
+                .eq(Article::getArticleId, articleId)
+                .set(Article::getStatus, status)
+                .set(Article::getRejectReason, status == 2 ? reason.trim() : null));
     }
 
     @Override
-    public IPage<Map<String, Object>> pageAllAdmin(Page<Article> page, Integer status, String keyword) {
+    public IPage<Map<String, Object>> pageAllAdmin(Page<Article> page, Integer status, String keyword, Long categoryId) {
         if (!UserContext.isAdmin()) {
             throw new BusinessException(403, "仅管理员可访问");
         }
         LambdaQueryWrapper<Article> wrapper = new LambdaQueryWrapper<>();
         if (status != null) {
             wrapper.eq(Article::getStatus, status);
+        }
+        if (categoryId != null) {
+            wrapper.eq(Article::getCategoryId, categoryId);
         }
         if (StringUtils.hasText(keyword)) {
             wrapper.and(w -> w.like(Article::getTitle, keyword)
@@ -254,68 +317,94 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
     @Override
     public List<Map<String, Object>> getRecommendations(int limit) {
+        int size = Math.min(Math.max(limit, 1), 50);
         Long userId = UserContext.getUserId();
-        LambdaQueryWrapper<Article> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(Article::getStatus, 1).eq(Article::getVisibility, 1);
+        List<UserBehavior> recentBehaviors = userId == null ? Collections.emptyList() : behaviorMapper.selectList(
+                new LambdaQueryWrapper<UserBehavior>()
+                        .eq(UserBehavior::getUserId, userId)
+                        .in(UserBehavior::getBehaviorType, 1, 2, 3, 4)
+                        .orderByDesc(UserBehavior::getBehaviorTime)
+                        .last("LIMIT 50"));
 
-        if (userId != null) {
-            // 个性化推荐：基于用户最近行为的分类偏好
-            List<UserBehavior> recentBehaviors = behaviorMapper.selectList(
-                    new LambdaQueryWrapper<UserBehavior>()
-                            .eq(UserBehavior::getUserId, userId)
-                            .in(UserBehavior::getBehaviorType, 1, 2)
-                            .orderByDesc(UserBehavior::getBehaviorTime)
-                            .last("LIMIT 50"));
-
-            // 收集偏好关键词
-            Set<String> keywords = new HashSet<>();
-            Set<Long> articleIds = new HashSet<>();
-            for (UserBehavior b : recentBehaviors) {
-                if (b.getSearchKeyword() != null) {
-                    keywords.add(b.getSearchKeyword());
-                }
-                if (b.getArticleId() != null) {
-                    articleIds.add(b.getArticleId());
-                }
+        Set<Long> interactedArticleIds = new HashSet<>();
+        Map<String, Double> keywordWeights = new HashMap<>();
+        for (UserBehavior behavior : recentBehaviors) {
+            if (behavior.getArticleId() != null) {
+                interactedArticleIds.add(behavior.getArticleId());
             }
-
-            // 有行为数据：优先用户交互过的文章同分类下的热门文章
-            if (!articleIds.isEmpty() || !keywords.isEmpty()) {
-                // 获取用户交互过的文章的categoryId
-                List<Long> interactedCategoryIds = null;
-                if (!articleIds.isEmpty()) {
-                    List<Article> interacted = this.listByIds(new ArrayList<>(articleIds));
-                    interactedCategoryIds = interacted.stream()
-                            .map(Article::getCategoryId)
-                            .filter(Objects::nonNull)
-                            .distinct()
-                            .collect(Collectors.toList());
-                }
-                if (interactedCategoryIds != null && !interactedCategoryIds.isEmpty()) {
-                    wrapper.in(Article::getCategoryId, interactedCategoryIds);
-                }
-                // 排除用户已经交互过的
-                if (!articleIds.isEmpty()) {
-                    wrapper.notIn(Article::getArticleId, articleIds);
-                }
-                // 关键词匹配
-                if (!keywords.isEmpty()) {
-                    String keyword = keywords.iterator().next(); // 取第一个关键词做简单匹配
-                    wrapper.and(w -> w.like(Article::getTitle, keyword)
-                            .or().like(Article::getSummary, keyword));
-                }
+            if (Integer.valueOf(2).equals(behavior.getBehaviorType())
+                    && StringUtils.hasText(behavior.getSearchKeyword())) {
+                String keyword = behavior.getSearchKeyword().trim().toLowerCase(Locale.ROOT);
+                keywordWeights.merge(keyword, behaviorWeight(behavior), Double::sum);
             }
-        } else {
-            // 未登录：推荐精选 + 热门
-            wrapper.eq(Article::getIsFeatured, 1);
         }
 
-        wrapper.orderByDesc(Article::getIsFeatured)
-               .orderByDesc(Article::getViewCount)
-               .orderByDesc(Article::getCreateTime)
-               .last("LIMIT " + limit);
-        List<Article> list = this.list(wrapper);
-        return list.stream().map(this::convertOne).collect(Collectors.toList());
+        Map<Long, Double> categoryWeights = new HashMap<>();
+        if (!interactedArticleIds.isEmpty()) {
+            Map<Long, Long> articleCategories = this.listByIds(interactedArticleIds).stream()
+                    .filter(article -> article.getCategoryId() != null)
+                    .collect(Collectors.toMap(Article::getArticleId, Article::getCategoryId, (left, right) -> left));
+            for (UserBehavior behavior : recentBehaviors) {
+                Long categoryId = articleCategories.get(behavior.getArticleId());
+                if (categoryId != null) {
+                    categoryWeights.merge(categoryId, behaviorWeight(behavior), Double::sum);
+                }
+            }
+        }
+
+        LambdaQueryWrapper<Article> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Article::getStatus, 1)
+                .eq(Article::getVisibility, 1)
+                .notIn(!interactedArticleIds.isEmpty(), Article::getArticleId, interactedArticleIds)
+                .orderByDesc(Article::getIsFeatured)
+                .orderByDesc(Article::getViewCount)
+                .orderByDesc(Article::getCreateTime);
+        List<Article> candidates = this.list(wrapper);
+        Map<Long, Double> scores = new HashMap<>();
+        for (Article candidate : candidates) {
+            scores.put(candidate.getArticleId(), recommendationScore(candidate, categoryWeights, keywordWeights));
+        }
+        candidates.sort((left, right) -> {
+            int scoreOrder = Double.compare(scores.get(right.getArticleId()), scores.get(left.getArticleId()));
+            if (scoreOrder != 0) return scoreOrder;
+            int viewOrder = Integer.compare(valueOrZero(right.getViewCount()), valueOrZero(left.getViewCount()));
+            if (viewOrder != 0) return viewOrder;
+            LocalDateTime leftTime = left.getCreateTime();
+            LocalDateTime rightTime = right.getCreateTime();
+            if (leftTime == null || rightTime == null) return 0;
+            return rightTime.compareTo(leftTime);
+        });
+        return candidates.stream().limit(size).map(this::convertOne).collect(Collectors.toList());
+    }
+
+    private double behaviorWeight(UserBehavior behavior) {
+        if (Integer.valueOf(2).equals(behavior.getBehaviorType())) return 2;
+        if (Integer.valueOf(3).equals(behavior.getBehaviorType())) return 4;
+        if (Integer.valueOf(4).equals(behavior.getBehaviorType())) return 3;
+        int duration = Math.min(valueOrZero(behavior.getDuration()), 300);
+        return 1 + duration / 300.0;
+    }
+
+    private double recommendationScore(Article article, Map<Long, Double> categoryWeights,
+                                       Map<String, Double> keywordWeights) {
+        double score = categoryWeights.getOrDefault(article.getCategoryId(), 0.0);
+        String searchable = (Objects.toString(article.getTitle(), "") + " "
+                + Objects.toString(article.getSummary(), "") + " "
+                + Objects.toString(article.getContent(), "")).toLowerCase(Locale.ROOT);
+        for (Map.Entry<String, Double> entry : keywordWeights.entrySet()) {
+            if (searchable.contains(entry.getKey())) {
+                score += entry.getValue();
+            }
+        }
+        if (Integer.valueOf(1).equals(article.getIsFeatured())) score += 0.5;
+        long popularity = valueOrZero(article.getViewCount())
+                + 2L * valueOrZero(article.getLikeCount())
+                + 3L * valueOrZero(article.getCollectCount());
+        return score + Math.log1p(popularity) / 10.0;
+    }
+
+    private int valueOrZero(Integer value) {
+        return value == null ? 0 : value;
     }
 
     @Override
@@ -350,6 +439,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         map.put("sourcePublishTime", a.getSourcePublishTime());
         map.put("authorId", a.getAuthorId());
         map.put("status", a.getStatus());
+        map.put("rejectReason", a.getRejectReason());
         map.put("visibility", a.getVisibility());
         map.put("categoryId", a.getCategoryId());
         map.put("difficulty", a.getDifficulty());

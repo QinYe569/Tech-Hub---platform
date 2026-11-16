@@ -1,5 +1,5 @@
 <template>
-  <div class="panel">
+  <div class="panel admin-page">
     <div class="toolbar">
       <el-input
         v-model="query.keyword"

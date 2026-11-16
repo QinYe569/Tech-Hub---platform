@@ -29,6 +29,15 @@ public class ContentSource {
     /** 来源站点首页 */
     private String baseUrl;
 
+    /** 来源图标地址 */
+    private String icon;
+
+    /** 来源描述 */
+    private String description;
+
+    /** 排序号 */
+    private Integer sortNo;
+
     /** 是否允许自动抓取 */
     private Integer allowAutoFetch;
 

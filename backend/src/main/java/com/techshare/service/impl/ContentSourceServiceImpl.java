@@ -15,6 +15,8 @@ public class ContentSourceServiceImpl extends ServiceImpl<ContentSourceMapper, C
     @Override
     public List<ContentSource> listEnabled() {
         return this.list(new LambdaQueryWrapper<ContentSource>()
-                .eq(ContentSource::getStatus, 1));
+                .eq(ContentSource::getStatus, 1)
+                .orderByAsc(ContentSource::getSortNo)
+                .orderByAsc(ContentSource::getSourceId));
     }
 }

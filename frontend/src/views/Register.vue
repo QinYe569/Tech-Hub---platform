@@ -1,49 +1,69 @@
 <template>
-  <div class="auth-page">
-    <div class="auth-card">
-      <div class="auth-head">
-        <router-link to="/" class="brand">
-          <span class="brand-mark">TS</span>
-          <span>技术知识分享平台</span>
-        </router-link>
-        <h1>注册账号</h1>
-        <p>注册后即可收藏文章、参与评论、发布原创内容</p>
-      </div>
+  <AuthLayout
+    eyebrow="CREATE ACCOUNT"
+    title="注册账号"
+    subtitle="创建你的知识空间，收藏、交流并分享技术灵感"
+    aside-title="从检索、阅读到原创，记录每一步技术成长"
+    aside-description="收藏优质资源、参与评论互动，并撰写自己的博客、课程论文与实验笔记。"
+    :features="features"
+    note="注册即表示同意平台的内容规范与隐私说明"
+  >
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+      <el-form-item label="用户名" prop="username">
+        <el-input
+          v-model="form.username"
+          placeholder="4-20 位字母、数字或下划线"
+          size="large"
+          clearable
+          :prefix-icon="User"
+        />
+      </el-form-item>
+      <el-form-item label="密码" prop="password">
+        <el-input
+          v-model="form.password"
+          type="password"
+          placeholder="6-20 位，至少包含字母和数字"
+          size="large"
+          show-password
+          :prefix-icon="Lock"
+        />
+      </el-form-item>
+      <el-form-item label="确认密码" prop="confirmPassword">
+        <el-input
+          v-model="form.confirmPassword"
+          type="password"
+          placeholder="请再次输入密码"
+          size="large"
+          show-password
+          :prefix-icon="Key"
+          @keyup.enter="handleRegister"
+        />
+      </el-form-item>
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="4-20 位字母、数字或下划线" size="large" clearable />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="6-20 位，至少包含字母和数字" size="large" show-password />
-        </el-form-item>
-        <el-form-item label="确认密码" prop="confirmPassword">
-          <el-input
-            v-model="form.confirmPassword"
-            type="password"
-            placeholder="请再次输入密码"
-            size="large"
-            show-password
-            @keyup.enter="handleRegister"
-          />
-        </el-form-item>
-        <el-button type="primary" size="large" class="submit-btn" :loading="loading" @click="handleRegister">
-          注册
-        </el-button>
-      </el-form>
+      <el-button type="primary" size="large" class="auth-submit" :loading="loading" @click="handleRegister">
+        <span>创建账号</span>
+        <el-icon><ArrowRight /></el-icon>
+      </el-button>
+    </el-form>
 
-      <div class="auth-foot">
-        <span>已有账号？</span>
-        <router-link to="/login" class="text-link">返回登录</router-link>
-      </div>
+    <ul class="auth-rules">
+      <li><el-icon><CircleCheck /></el-icon>用户名 4-20 位字母、数字或下划线</li>
+      <li><el-icon><CircleCheck /></el-icon>密码 6-20 位，同时包含字母与数字</li>
+    </ul>
+
+    <div class="auth-foot">
+      <span>已有账号？</span>
+      <router-link to="/login" class="auth-link">返回登录</router-link>
     </div>
-  </div>
+  </AuthLayout>
 </template>
 
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowRight, CircleCheck, Document, Key, Lock, Star, User } from '@element-plus/icons-vue'
+import AuthLayout from '../components/AuthLayout.vue'
 import { register } from '../api/user'
 
 const router = useRouter()
@@ -54,6 +74,12 @@ const form = reactive({
   password: '',
   confirmPassword: ''
 })
+
+const features = [
+  { icon: Star, title: '收藏与互动', description: '收藏、点赞、评论，沉淀你的知识清单' },
+  { icon: Lock, title: '隐私可控', description: '密码加密存储，行为记录仅本人可见' },
+  { icon: Document, title: '原创与导出', description: '在线撰写文章，一键导出 PDF 保存' }
+]
 
 const validateConfirm = (rule, value, callback) => {
   if (!value) {
@@ -78,7 +104,7 @@ const rules = {
 }
 
 async function handleRegister() {
-  if (!formRef.value) return
+  if (!formRef.value || loading.value) return
   await formRef.value.validate(async valid => {
     if (!valid) return
     loading.value = true
@@ -93,76 +119,3 @@ async function handleRegister() {
   })
 }
 </script>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 15% 20%, rgba(31, 111, 235, 0.12), transparent 32%),
-    radial-gradient(circle at 85% 80%, rgba(15, 118, 110, 0.1), transparent 36%),
-    #f5f7fa;
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 420px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  margin-bottom: 18px;
-}
-
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: var(--brand);
-  color: #fff;
-  font-size: 11px;
-}
-
-h1 {
-  font-size: 24px;
-  margin: 0 0 6px;
-}
-
-p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.submit-btn {
-  width: 100%;
-  margin-top: 6px;
-}
-
-.auth-foot {
-  margin-top: 18px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.text-link {
-  color: var(--brand);
-  margin-left: 4px;
-}
-</style>

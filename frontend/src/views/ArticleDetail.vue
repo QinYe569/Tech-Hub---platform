@@ -1,10 +1,9 @@
 <template>
   <div>
-    <AppHeader />
     <main class="page-container">
       <div v-loading="loading" class="detail-wrap">
         <template v-if="article">
-          <section class="article-head panel">
+          <section class="article-head panel reveal-item">
             <div class="tag-row">
               <span class="category">{{ article.categoryName || categoryName(article.categoryId) }}</span>
               <span class="difficulty">{{ difficultyName(article.difficulty) }}</span>
@@ -33,12 +32,12 @@
               <el-button :type="article.collected ? 'success' : 'default'" @click="toggleCollect">
                 {{ article.collected ? '已收藏' : '收藏' }} {{ article.collectCount || 0 }}
               </el-button>
-              <el-button v-if="article.isAuthor && article.status === 1" @click="handleExport">导出 PDF</el-button>
-              <el-button v-if="article.isAuthor && (article.status === -1 || article.status === 2)" @click="goEdit">编辑文章</el-button>
+              <el-button v-if="article.isAuthor" @click="handleExport">导出 PDF</el-button>
+              <el-button v-if="article.isAuthor" @click="goEdit">编辑文章</el-button>
             </div>
           </section>
 
-          <section class="article-body panel">
+          <section class="article-body panel reveal-item" style="--stagger: 1">
             <div v-if="article.resourceMode === 2" class="external-box">
               <h2>外部聚合资源</h2>
               <p>{{ article.summary || '该资源仅收录标题、摘要与原文链接。' }}</p>
@@ -58,7 +57,7 @@
             </div>
           </section>
 
-          <section class="comment-section panel">
+          <section class="comment-section panel reveal-item" style="--stagger: 2">
             <div class="comment-head">
               <h2>评论 {{ article.commentCount || 0 }}</h2>
             </div>
@@ -82,7 +81,12 @@
             </div>
 
             <div v-loading="commentLoading" class="comment-list">
-              <div v-for="item in comments" :key="item.commentId" class="comment-item">
+              <div
+                v-for="(item, index) in comments"
+                :key="item.commentId"
+                class="comment-item reveal-item"
+                :style="{ '--stagger': Math.min(index, 7) }"
+              >
                 <div class="comment-meta">
                   <span class="comment-user">{{ item.username }}</span>
                   <span class="muted">{{ item.createTime }}</span>
@@ -125,11 +129,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import AppHeader from '../components/AppHeader.vue'
-import { exportArticlePdf, getArticleDetail, getComments, recordSourceClick } from '../api/article'
+import { exportArticlePdf, getArticleDetail, getComments, recordDwell, recordSourceClick } from '../api/article'
 import { addComment, collectArticle, deleteComment, likeArticle, uncollectArticle, unlikeArticle } from '../api/interaction'
 import { categoryName, difficultyName, statusMeta, visibilityMeta } from '../constants'
 import { currentUserId, isLoggedIn } from '../utils/auth'
@@ -265,17 +268,45 @@ function goLogin() {
   router.push({ path: '/login', query: { redirect: route.fullPath } })
 }
 
+let dwellStart = 0
+
+function flushDwell() {
+  if (!dwellStart) return
+  const seconds = Math.floor((Date.now() - dwellStart) / 1000)
+  dwellStart = Date.now()
+  if (seconds < 3 || !article.value || !isLoggedIn()) return
+  if (Number(article.value.status) !== 1 || Number(article.value.visibility) !== 1) return
+  recordDwell(article.value.articleId, Math.min(seconds, 7200))
+}
+
+function handleVisibility() {
+  if (document.visibilityState === 'hidden') {
+    flushDwell()
+  } else {
+    dwellStart = Date.now()
+  }
+}
+
 watch(
   () => route.params.id,
   () => {
+    flushDwell()
     commentQuery.pageNum = 1
     article.value = null
     loadDetail().then(loadComments)
+    dwellStart = Date.now()
   }
 )
 
 onMounted(() => {
+  dwellStart = Date.now()
+  document.addEventListener('visibilitychange', handleVisibility)
   loadDetail().then(loadComments)
+})
+
+onBeforeUnmount(() => {
+  flushDwell()
+  document.removeEventListener('visibilitychange', handleVisibility)
 })
 </script>
 
@@ -431,5 +462,62 @@ onMounted(() => {
   .article-title {
     font-size: 21px;
   }
+}
+
+.detail-wrap { min-height: 420px; }
+.article-head {
+  position: relative;
+  padding: 30px 32px;
+  overflow: hidden;
+}
+.article-head::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--brand-gradient);
+  opacity: 0.78;
+}
+.category,
+.difficulty,
+.external { border-radius: 999px; }
+.category { background: rgba(59, 130, 246, 0.09); }
+.article-title {
+  font-size: clamp(25px, 3.2vw, 34px);
+  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+.article-meta { gap: 0; align-items: center; }
+.article-meta span + span::before { content: '·'; margin: 0 10px; color: #c0c7d1; }
+.action-bar {
+  padding: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.62);
+}
+.action-bar .el-button { margin-left: 0; }
+.article-body {
+  background: var(--glass-bg-strong);
+  box-shadow: 0 14px 40px rgba(51, 65, 85, 0.07), inset 0 1px 0 #fff;
+}
+.external-box {
+  padding: 20px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(239, 246, 255, 0.82), rgba(240, 253, 250, 0.68));
+  border: 1px solid rgba(59, 130, 246, 0.1);
+}
+.comment-form {
+  padding: 16px;
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.66);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+.comment-item { border-color: rgba(148, 163, 184, 0.15); }
+.comment-item:first-child { border-top: none; }
+
+@media (max-width: 720px) {
+  .article-head { padding: 24px 18px 18px; }
+  .article-meta span + span::before { margin: 0 7px; }
+  .action-bar { padding: 10px; gap: 8px; }
 }
 </style>

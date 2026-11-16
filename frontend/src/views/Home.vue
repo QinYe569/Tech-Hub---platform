@@ -1,6 +1,5 @@
 <template>
   <div>
-    <AppHeader />
     <main class="page-container">
       <section class="hero">
         <div class="hero-copy">
@@ -59,7 +58,13 @@
           </div>
 
           <div v-loading="loading" class="card-grid">
-            <ArticleCard v-for="item in list" :key="item.articleId" :article="item" />
+            <ArticleCard
+              v-for="(item, index) in list"
+              :key="item.articleId"
+              :article="item"
+              class="reveal-item"
+              :style="{ '--stagger': Math.min(index, 7) }"
+            />
           </div>
 
           <div v-if="!loading && list.length === 0" class="empty-box">
@@ -92,7 +97,8 @@
               >
                 <span class="keyword-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
                 <span class="keyword-text">{{ item.keyword }}</span>
-                <span class="keyword-count">{{ item.searchCount }}</span>
+                <span class="keyword-count">{{ item.count }}</span>
+                <span class="keyword-arrow" aria-hidden="true">→</span>
               </button>
             </div>
             <p v-else class="muted small">暂无热门搜索数据</p>
@@ -113,7 +119,6 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import AppHeader from '../components/AppHeader.vue'
 import ArticleCard from '../components/ArticleCard.vue'
 import { getHotKeywords, getRecommend } from '../api/article'
 import { CATEGORIES, DIFFICULTIES } from '../constants'
@@ -204,16 +209,47 @@ onMounted(() => {
 
 <style scoped>
 .hero {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 1fr 240px;
-  gap: 24px;
-  padding: 36px;
-  margin-bottom: 18px;
-  border-radius: 16px;
+  gap: 28px;
+  padding: 42px;
+  margin-bottom: 20px;
+  border-radius: 22px;
   background:
-    linear-gradient(120deg, rgba(31, 111, 235, 0.1), rgba(15, 118, 110, 0.06)),
-    #fff;
-  border: 1px solid #dbe5f5;
+    linear-gradient(120deg, rgba(255, 255, 255, 0.86), rgba(244, 239, 255, 0.66)),
+    var(--glass-bg);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  box-shadow: 0 20px 55px rgba(79, 70, 229, 0.09), inset 0 1px 0 #fff;
+  overflow: hidden;
+  animation: fadeInUp 0.34s var(--ease-out) both;
+}
+
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  filter: blur(8px);
+  pointer-events: none;
+  animation: heroFloat 9s ease-in-out infinite alternate;
+}
+
+.hero::before {
+  top: -150px;
+  right: 12%;
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.2), transparent 68%);
+}
+
+.hero::after {
+  right: -100px;
+  bottom: -170px;
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.2), transparent 68%);
+  animation-delay: -4s;
 }
 
 .eyebrow {
@@ -402,5 +438,101 @@ onMounted(() => {
   .content-layout {
     grid-template-columns: 1fr;
   }
+}
+
+@keyframes heroFloat {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(12px, 14px, 0) scale(1.06); }
+}
+
+.eyebrow {
+  display: inline-flex;
+  padding: 4px 10px;
+  border: 1px solid rgba(59, 130, 246, 0.12);
+  border-radius: 999px;
+  background: rgba(239, 246, 255, 0.72);
+  color: var(--brand-dark);
+  letter-spacing: 1.5px;
+}
+
+.hero h1 {
+  max-width: 700px;
+  font-size: clamp(28px, 3vw, 40px);
+  letter-spacing: -0.035em;
+  background: linear-gradient(120deg, #172033 20%, #4054c7 72%, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero-search :deep(.el-input__wrapper) { background: rgba(255, 255, 255, 0.88); }
+.hero-search :deep(.el-input-group__append) {
+  padding: 0 22px;
+  border: none;
+  background: var(--brand-gradient);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.18);
+}
+.hero-search :deep(.el-input-group__append .el-button) { color: #fff; }
+
+.hero-stat {
+  background: rgba(255, 255, 255, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 #fff;
+  transition: transform 0.25s var(--ease-out), background-color 0.25s ease;
+}
+.hero-stat:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.82); }
+.hero-stat strong {
+  font-variant-numeric: tabular-nums;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.filter-bar {
+  animation: fadeInUp 0.32s 0.04s var(--ease-out) both;
+  background: rgba(255, 255, 255, 0.62);
+}
+.section-head { padding: 0 4px; }
+.section-head h2 { font-size: 20px; letter-spacing: -0.02em; }
+.side-panel { background: rgba(255, 255, 255, 0.64); }
+.side-title { color: var(--ink); font-size: 16px; }
+
+.keyword-item {
+  width: 100%;
+  padding: 8px;
+  transition: transform 0.2s var(--ease-out), background-color 0.2s ease;
+}
+.keyword-item:hover { background: rgba(239, 246, 255, 0.88); transform: translateX(3px); }
+.keyword-rank.top { color: var(--brand-dark); }
+.keyword-arrow {
+  color: var(--brand);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.2s ease, transform 0.2s var(--ease-out);
+}
+.keyword-item:hover .keyword-arrow { opacity: 1; transform: translateX(0); }
+.side-btn + .side-btn { margin-left: 0; }
+
+@media (max-width: 1100px) {
+  .content-layout { grid-template-columns: minmax(0, 1fr) 250px; }
+  .hero { padding: 34px; }
+}
+
+@media (max-width: 960px) {
+  .content-layout { grid-template-columns: minmax(0, 1fr); }
+  .side-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .hero { padding: 26px 20px; border-radius: 18px; gap: 22px; }
+  .hero h1 { font-size: 27px; }
+  .hero-side { gap: 10px; }
+  .hero-stat { flex: 1; flex-direction: column; gap: 0; padding: 12px; }
+  .filter-bar { flex-direction: column; align-items: stretch; padding: 14px; }
+  .side-area { display: flex; }
+  .section-head h2 { font-size: 18px; }
 }
 </style>

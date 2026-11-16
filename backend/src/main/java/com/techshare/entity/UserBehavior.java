@@ -29,6 +29,9 @@ public class UserBehavior {
     /** 行为类型：1 浏览，2 搜索，3 收藏，4 外链跳转 */
     private Integer behaviorType;
 
+    /** 停留时长（秒），浏览行为使用 */
+    private Integer duration;
+
     /** 搜索关键词 */
     private String searchKeyword;
 

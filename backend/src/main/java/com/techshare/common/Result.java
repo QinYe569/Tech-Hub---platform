@@ -53,6 +53,11 @@ public class Result<T> {
         return message;
     }
 
+    /** 兼容前端读取 msg 字段 */
+    public String getMsg() {
+        return message;
+    }
+
     public void setMessage(String message) {
         this.message = message;
     }

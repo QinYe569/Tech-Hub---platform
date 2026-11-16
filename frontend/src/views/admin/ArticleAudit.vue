@@ -1,5 +1,5 @@
 <template>
-  <div class="panel">
+  <div class="panel admin-page">
     <div class="toolbar">
       <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 140px" @change="reload">
         <el-option label="待审核" :value="0" />

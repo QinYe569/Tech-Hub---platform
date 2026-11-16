@@ -1,6 +1,7 @@
 package com.techshare.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.techshare.common.BusinessException;
@@ -9,13 +10,17 @@ import com.techshare.common.UserContext;
 import com.techshare.entity.*;
 import com.techshare.mapper.*;
 import com.techshare.service.ArticleService;
+import com.techshare.service.BehaviorService;
 import com.techshare.service.CategoryService;
 import com.techshare.service.ContentSourceService;
+import com.techshare.service.InteractionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 管理员后台接口
@@ -34,39 +39,117 @@ public class AdminController {
     private ContentSourceService contentSourceService;
     @Autowired
     private UserBehaviorMapper behaviorMapper;
+    @Autowired
+    private ArticleCommentMapper commentMapper;
+    @Autowired
+    private ArticleMapper articleMapper;
+    @Autowired
+    private InteractionService interactionService;
+    @Autowired
+    private BehaviorService behaviorService;
+    @Autowired
+    private UserCollectMapper collectMapper;
+    @Autowired
+    private ArticleLikeMapper likeMapper;
 
     /** 统计数据 */
     @GetMapping("/stats")
     public Result<Map<String, Object>> stats() {
         checkAdmin();
+        LocalDateTime today = LocalDate.now().atStartOfDay();
         Map<String, Object> data = new HashMap<>();
-        data.put("userCount", userMapper.selectCount(null));
-        data.put("articleCount", articleService.count());
-        data.put("publishedCount", articleService.count(new LambdaQueryWrapper<Article>().eq(Article::getStatus, 1)));
-        data.put("pendingCount", articleService.count(new LambdaQueryWrapper<Article>().eq(Article::getStatus, 0)));
-        data.put("behaviorCount", behaviorMapper.selectCount(null));
+        data.put("totalUserCount", userMapper.selectCount(null));
+        data.put("totalArticleCount", articleService.count());
+        data.put("publishedArticleCount", articleService.count(new LambdaQueryWrapper<Article>().eq(Article::getStatus, 1)));
+        data.put("pendingAuditCount", articleService.count(new LambdaQueryWrapper<Article>().eq(Article::getStatus, 0)));
+        data.put("totalVisitCount", articleMapper.selectList(new LambdaQueryWrapper<Article>()
+                        .select(Article::getViewCount)).stream()
+                .mapToLong(article -> article.getViewCount() == null ? 0 : article.getViewCount()).sum());
+        data.put("totalLikeCount", likeMapper.selectCount(null));
+        data.put("totalCollectCount", collectMapper.selectCount(null));
+        data.put("totalCommentCount", commentMapper.selectCount(null));
+        data.put("totalSearchCount", behaviorMapper.selectCount(new LambdaQueryWrapper<UserBehavior>()
+                .eq(UserBehavior::getBehaviorType, 2)));
+        data.put("todayNewUserCount", userMapper.selectCount(new LambdaQueryWrapper<User>()
+                .ge(User::getCreateTime, today)));
+        data.put("todayNewArticleCount", articleService.count(new LambdaQueryWrapper<Article>()
+                .ge(Article::getCreateTime, today)));
+        data.put("todayVisitCount", behaviorMapper.selectCount(new LambdaQueryWrapper<UserBehavior>()
+                .eq(UserBehavior::getBehaviorType, 1).ge(UserBehavior::getBehaviorTime, today)));
+        data.put("todaySearchCount", behaviorMapper.selectCount(new LambdaQueryWrapper<UserBehavior>()
+                .eq(UserBehavior::getBehaviorType, 2).ge(UserBehavior::getBehaviorTime, today)));
+        data.put("todayCollectCount", collectMapper.selectCount(new LambdaQueryWrapper<UserCollect>()
+                .ge(UserCollect::getCollectTime, today)));
+        data.put("todayCommentCount", commentMapper.selectCount(new LambdaQueryWrapper<ArticleComment>()
+                .ge(ArticleComment::getCreateTime, today)));
+        data.put("hotSearchList", behaviorService.listHotKeywords(10));
         return Result.success(data);
     }
 
     /** 用户管理列表 */
     @GetMapping("/users")
-    public Result<IPage<User>> users(
+    public Result<IPage<Map<String, Object>>> users(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer role,
+            @RequestParam(required = false) Integer accountStatus) {
         checkAdmin();
-        Page<User> p = new Page<>(page, size);
-        return Result.success(userMapper.selectPage(p, null));
+        LambdaQueryWrapper<User> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(role != null, User::getRole, role)
+                .eq(accountStatus != null, User::getAccountStatus, accountStatus);
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String value = keyword.trim();
+            wrapper.and(query -> query.like(User::getUsername, value)
+                    .or().like(User::getNickname, value)
+                    .or().like(User::getEmail, value));
+        }
+        wrapper.orderByDesc(User::getCreateTime);
+        IPage<User> result = userMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<Map<String, Object>> response = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        List<User> records = result.getRecords();
+        if (records.isEmpty()) {
+            response.setRecords(Collections.emptyList());
+            return Result.success(response);
+        }
+
+        Set<Long> userIds = records.stream().map(User::getId).collect(Collectors.toSet());
+        Map<Long, Long> articleCounts = new HashMap<>();
+        List<Map<String, Object>> countRows = articleMapper.selectMaps(new QueryWrapper<Article>()
+                .select("author_id AS authorId", "COUNT(*) AS articleCount")
+                .in("author_id", userIds)
+                .groupBy("author_id"));
+        for (Map<String, Object> row : countRows) {
+            articleCounts.put(((Number) row.get("authorId")).longValue(),
+                    ((Number) row.get("articleCount")).longValue());
+        }
+        response.setRecords(records.stream().map(user -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("userId", user.getId());
+            row.put("username", user.getUsername());
+            row.put("nickname", user.getNickname());
+            row.put("email", user.getEmail());
+            row.put("avatar", user.getAvatar());
+            row.put("role", user.getRole());
+            row.put("accountStatus", user.getAccountStatus());
+            row.put("createTime", user.getCreateTime());
+            row.put("articleCount", articleCounts.getOrDefault(user.getId(), 0L));
+            return row;
+        }).collect(Collectors.toList()));
+        return Result.success(response);
     }
 
     /** 修改用户状态（启用/禁用） */
     @PutMapping("/users/{id}/status")
-    public Result<Void> updateUserStatus(@PathVariable Long id, @RequestBody Map<String, Integer> body) {
+    public Result<Map<String, Object>> updateUserStatus(@PathVariable Long id, @RequestBody Map<String, Integer> body) {
         checkAdmin();
         User user = userMapper.selectById(id);
         if (user == null) throw new BusinessException("用户不存在");
         user.setAccountStatus(body.get("status"));
         userMapper.updateById(user);
-        return Result.success();
+        Map<String, Object> data = new HashMap<>();
+        data.put("accountStatus", user.getAccountStatus());
+        return Result.success(data);
     }
 
     /** 删除用户 */
@@ -86,10 +169,11 @@ public class AdminController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) Integer status,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long categoryId) {
         checkAdmin();
         Page<Article> p = new Page<>(page, size);
-        return Result.success(articleService.pageAllAdmin(p, status, keyword));
+        return Result.success(articleService.pageAllAdmin(p, status, keyword, categoryId));
     }
 
     /** 审核文章 */
@@ -109,11 +193,84 @@ public class AdminController {
         return Result.success(articleService.createAggregated(article));
     }
 
+    /** 评论管理列表 */
+    @GetMapping("/comments")
+    public Result<IPage<Map<String, Object>>> comments(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Long articleId,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String keyword) {
+        checkAdmin();
+        LambdaQueryWrapper<ArticleComment> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(articleId != null, ArticleComment::getArticleId, articleId)
+                .eq(status != null, ArticleComment::getStatus, status);
+
+        if (keyword != null && !keyword.trim().isEmpty()) {
+            String kw = keyword.trim();
+            List<Long> matchedUserIds = userMapper.selectList(new LambdaQueryWrapper<User>()
+                            .like(User::getUsername, kw).or().like(User::getNickname, kw))
+                    .stream().map(User::getId).collect(Collectors.toList());
+            wrapper.and(query -> {
+                query.like(ArticleComment::getContent, kw);
+                if (!matchedUserIds.isEmpty()) {
+                    query.or().in(ArticleComment::getUserId, matchedUserIds);
+                }
+            });
+        }
+        wrapper.orderByDesc(ArticleComment::getCreateTime);
+
+        IPage<ArticleComment> result = commentMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<Map<String, Object>> response = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        List<ArticleComment> records = result.getRecords();
+        if (records.isEmpty()) {
+            response.setRecords(Collections.emptyList());
+            return Result.success(response);
+        }
+
+        Set<Long> userIds = records.stream().map(ArticleComment::getUserId).collect(Collectors.toSet());
+        Set<Long> articleIds = records.stream().map(ArticleComment::getArticleId).collect(Collectors.toSet());
+        Map<Long, User> users = userMapper.selectBatchIds(userIds).stream()
+                .collect(Collectors.toMap(User::getId, user -> user));
+        Map<Long, Article> articles = articleMapper.selectBatchIds(articleIds).stream()
+                .collect(Collectors.toMap(Article::getArticleId, article -> article));
+
+        response.setRecords(records.stream().map(comment -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("commentId", comment.getCommentId());
+            row.put("articleId", comment.getArticleId());
+            row.put("userId", comment.getUserId());
+            row.put("content", comment.getContent());
+            row.put("status", comment.getStatus());
+            row.put("createTime", comment.getCreateTime());
+            User user = users.get(comment.getUserId());
+            if (user != null) {
+                row.put("username", user.getUsername());
+                row.put("nickname", user.getNickname());
+            }
+            Article article = articles.get(comment.getArticleId());
+            if (article != null) {
+                row.put("articleTitle", article.getTitle());
+            }
+            return row;
+        }).collect(Collectors.toList()));
+        return Result.success(response);
+    }
+
+    /** 删除评论 */
+    @DeleteMapping("/comments/{id}")
+    public Result<Void> deleteAdminComment(@PathVariable Long id) {
+        checkAdmin();
+        interactionService.deleteComment(id);
+        return Result.success();
+    }
+
     /** 分类管理 */
     @GetMapping("/categories")
     public Result<Object> categories() {
         checkAdmin();
-        return Result.success(categoryService.list());
+        return Result.success(categoryService.list(new LambdaQueryWrapper<Category>()
+                .orderByAsc(Category::getSortNo).orderByAsc(Category::getCategoryId)));
     }
 
     @PostMapping("/categories")
@@ -141,7 +298,8 @@ public class AdminController {
     @GetMapping("/sources")
     public Result<Object> sources() {
         checkAdmin();
-        return Result.success(contentSourceService.list());
+        return Result.success(contentSourceService.list(new LambdaQueryWrapper<ContentSource>()
+                .orderByAsc(ContentSource::getSortNo).orderByAsc(ContentSource::getSourceId)));
     }
 
     @PostMapping("/sources")

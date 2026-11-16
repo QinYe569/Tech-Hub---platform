@@ -43,21 +43,41 @@ defineProps({
 
 <style scoped>
 .article-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.66));
+  border: 1px solid rgba(255, 255, 255, 0.82);
   border-radius: var(--radius);
-  padding: 16px;
-  min-height: 210px;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  padding: 18px;
+  min-height: 224px;
+  overflow: hidden;
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgba(51, 65, 85, 0.055), inset 0 1px 0 #fff;
+  transition: transform 0.25s var(--ease-out), box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.article-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 18px auto;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand-gradient);
+  opacity: 0;
+  transform: scaleX(0.7);
+  transition: opacity 0.25s ease, transform 0.25s var(--ease-out);
+  pointer-events: none;
 }
 
 .article-card:hover {
-  transform: translateY(-2px);
-  border-color: #c7d9f7;
-  box-shadow: 0 8px 24px rgba(31, 111, 235, 0.08);
+  transform: translateY(-4px);
+  border-color: rgba(199, 210, 254, 0.9);
+  box-shadow: 0 18px 38px rgba(79, 70, 229, 0.13), inset 0 1px 0 #fff;
 }
+
+.article-card:hover::before { opacity: 1; transform: scaleX(1); }
+.article-card:hover .card-title { color: var(--brand-dark); }
 
 .card-top {
   display: flex;
@@ -128,5 +148,32 @@ defineProps({
   color: #9ca3af;
   border-top: 1px dashed var(--line);
   margin-top: 10px;
+}
+
+.category {
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.09);
+  font-weight: 500;
+}
+.difficulty,
+.external { border-radius: 999px; }
+.card-title {
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  transition: color 0.2s ease;
+}
+.card-summary { color: #667085; }
+.card-meta { align-items: center; }
+.author { color: #4b5563; font-weight: 500; }
+.card-stats {
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #8a94a6;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .article-card { min-height: 210px; padding: 16px; }
+  .card-stats { justify-content: space-between; gap: 6px; font-size: 11px; }
 }
 </style>

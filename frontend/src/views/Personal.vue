@@ -1,8 +1,11 @@
 <template>
   <div>
-    <AppHeader />
     <main class="page-container">
-      <section class="profile-card panel" v-loading="profileLoading">
+      <div class="personal-nav">
+        <router-link to="/" class="back-home">← 返回首页</router-link>
+      </div>
+
+      <section class="profile-card panel reveal-item" v-loading="profileLoading">
         <div class="avatar">{{ avatarText }}</div>
         <div class="profile-main">
           <div class="name-row">
@@ -34,6 +37,14 @@
           <div class="stat">
             <strong>{{ profile.commentCount || 0 }}</strong>
             <span>评论</span>
+          </div>
+          <div class="stat">
+            <strong>{{ profile.receivedLikeCount || 0 }}</strong>
+            <span>获赞</span>
+          </div>
+          <div class="stat">
+            <strong>{{ profile.totalViewCount || 0 }}</strong>
+            <span>文章浏览</span>
           </div>
         </div>
       </section>
@@ -100,7 +111,6 @@
                 <template #default="{ row }">
                   <el-button text type="primary" size="small" @click="router.push(`/article/${row.articleId}`)">查看</el-button>
                   <el-button
-                    v-if="row.status === -1 || row.status === 2"
                     text
                     type="primary"
                     size="small"
@@ -109,7 +119,6 @@
                     编辑
                   </el-button>
                   <el-button
-                    v-if="row.status === -1 || row.status === 1"
                     text
                     type="warning"
                     size="small"
@@ -117,7 +126,7 @@
                   >
                     {{ Number(row.visibility) === 1 ? '设为私密' : '设为公开' }}
                   </el-button>
-                  <el-button v-if="row.status === 1" text type="success" size="small" @click="handleExport(row)">导出</el-button>
+                  <el-button text type="success" size="small" @click="handleExport(row)">导出</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -142,7 +151,13 @@
         <el-tab-pane label="我的收藏" name="collects">
           <div class="panel tab-panel">
             <div v-loading="collectLoading" class="card-grid">
-              <ArticleCard v-for="item in collects" :key="item.articleId" :article="item" />
+              <ArticleCard
+                v-for="(item, index) in collects"
+                :key="item.articleId"
+                :article="item"
+                class="reveal-item"
+                :style="{ '--stagger': Math.min(index, 7) }"
+              />
             </div>
             <el-empty v-if="!collectLoading && collects.length === 0" description="还没有收藏内容，去首页逛逛吧">
               <el-button type="primary" @click="router.push('/')">去首页</el-button>
@@ -197,7 +212,12 @@
             </div>
 
             <div v-loading="historyLoading" class="history-list">
-              <div v-for="item in historyList" :key="item.behaviorId" class="history-item">
+              <div
+                v-for="(item, index) in historyList"
+                :key="item.behaviorId"
+                class="history-item reveal-item"
+                :style="{ '--stagger': Math.min(index, 7) }"
+              >
                 <el-tag :type="behaviorMeta(item.behaviorType).type" size="small" effect="light">
                   {{ behaviorMeta(item.behaviorType).label }}
                 </el-tag>
@@ -237,7 +257,6 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import AppHeader from '../components/AppHeader.vue'
 import ArticleCard from '../components/ArticleCard.vue'
 import { exportArticlePdf, setArticleVisibility } from '../api/article'
 import {
@@ -381,7 +400,7 @@ async function clearHistory(type) {
   }
   const res = await clearHistoryApi(type)
   if (res.code !== 200) return
-  ElMessage.success(`已清空 ${res.data ? res.data.clearedCount : 0} 条记录`)
+  ElMessage.success(`已清空 ${res.data ? res.data.deletedCount : 0} 条记录`)
   historyQuery.pageNum = 1
   await Promise.all([loadPrivacy(), loadHistory()])
 }
@@ -407,6 +426,29 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.personal-nav {
+  margin-bottom: 12px;
+}
+
+.back-home {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--brand-dark);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(51, 65, 85, 0.05);
+  transition: background-color 0.2s ease, transform 0.2s var(--ease-out);
+}
+
+.back-home:hover {
+  background: #fff;
+  transform: translateX(-2px);
+}
+
 .profile-card {
   display: flex;
   align-items: center;
@@ -416,16 +458,19 @@ onMounted(() => {
 }
 
 .avatar {
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #1f6feb, #0f766e);
+  background: var(--brand-gradient);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 27px;
   font-weight: 700;
+  box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.8), 0 0 0 7px rgba(99, 102, 241, 0.16),
+    0 10px 25px rgba(79, 70, 229, 0.2);
 }
 
 .profile-main {
@@ -597,5 +642,95 @@ onMounted(() => {
     width: 100%;
     justify-content: space-between;
   }
+}
+
+.profile-card {
+  position: relative;
+  padding: 26px 28px;
+  overflow: hidden;
+}
+.profile-card::after {
+  content: '';
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  top: -180px;
+  right: -40px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.14), transparent 68%);
+  pointer-events: none;
+}
+.profile-card > * { position: relative; z-index: 1; }
+.name-row h1 { letter-spacing: -0.025em; color: var(--ink); }
+.profile-stats {
+  flex: 0 1 340px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(76px, 1fr));
+  gap: 10px;
+}
+.stat {
+  min-width: 0;
+  padding: 10px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 0 #fff;
+}
+.stat strong { font-variant-numeric: tabular-nums; color: var(--brand-dark); }
+.personal-tabs {
+  background: rgba(255, 255, 255, 0.64);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: var(--radius);
+  padding: 8px 20px 20px;
+  box-shadow: 0 10px 32px rgba(51, 65, 85, 0.055);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.personal-tabs :deep(.el-tabs__header) { margin-bottom: 18px; }
+.personal-tabs :deep(.el-tab-pane) { animation: fadeIn 0.25s ease both; }
+.tab-panel {
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+}
+.privacy-card {
+  border-color: rgba(255, 255, 255, 0.8);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.76), rgba(248, 250, 252, 0.54));
+  box-shadow: inset 0 1px 0 #fff;
+  transition: transform 0.22s var(--ease-out), box-shadow 0.22s ease;
+}
+.privacy-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(51, 65, 85, 0.08); }
+.privacy-card strong { font-variant-numeric: tabular-nums; color: var(--brand-dark); }
+.history-list { min-height: 80px; }
+.history-item {
+  padding: 12px 8px;
+  border-color: rgba(148, 163, 184, 0.15);
+  border-radius: 10px;
+  transition: background-color 0.2s ease;
+}
+.history-item:hover { background: rgba(239, 246, 255, 0.54); }
+
+@media (max-width: 1100px) {
+  .profile-stats { flex-basis: 100%; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+@media (max-width: 960px) {
+  .profile-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .profile-card { padding: 22px 18px; gap: 18px; }
+  .avatar { width: 60px; height: 60px; flex-basis: 60px; font-size: 23px; }
+  .profile-main { min-width: calc(100% - 90px); }
+  .profile-stats { width: 100%; }
+  .personal-tabs { padding: 6px 12px 14px; }
+  .history-actions { width: 100%; flex-wrap: wrap; }
+  .history-item { flex-wrap: wrap; gap: 8px; }
+  .history-main { flex-basis: calc(100% - 80px); }
+  .tab-panel :deep(.el-descriptions__body) { display: block; overflow-x: auto; }
+  .tab-panel :deep(.el-descriptions__table) { min-width: 560px; }
 }
 </style>

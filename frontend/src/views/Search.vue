@@ -1,8 +1,7 @@
 <template>
   <div>
-    <AppHeader />
     <main class="page-container">
-      <div class="search-head">
+      <div class="search-head panel">
         <h1 class="page-title">搜索技术内容</h1>
         <p class="page-subtitle">支持标题、摘要与正文检索，可组合技术分类与学习难度筛选</p>
 
@@ -35,11 +34,17 @@
 
       <div class="result-head">
         <h2>{{ hasKeyword ? `“${activeKeyword}” 的搜索结果` : '全部内容' }}</h2>
-        <span class="muted">共 {{ total }} 条</span>
+        <span class="result-count">共 {{ total }} 条</span>
       </div>
 
       <div v-loading="loading" class="card-grid">
-        <ArticleCard v-for="item in list" :key="item.articleId" :article="item" />
+        <ArticleCard
+          v-for="(item, index) in list"
+          :key="item.articleId"
+          :article="item"
+          class="reveal-item"
+          :style="{ '--stagger': Math.min(index, 7) }"
+        />
       </div>
 
       <div v-if="!loading && list.length === 0" class="empty-box">
@@ -64,7 +69,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import AppHeader from '../components/AppHeader.vue'
 import ArticleCard from '../components/ArticleCard.vue'
 import { searchArticles } from '../api/article'
 import { CATEGORIES, DIFFICULTIES, SORT_OPTIONS } from '../constants'
@@ -149,12 +153,26 @@ onMounted(() => {
 
 <style scoped>
 .search-head {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 26px;
-  margin-bottom: 22px;
+  position: relative;
+  padding: 32px;
+  margin-bottom: 24px;
+  overflow: hidden;
+  animation: fadeInUp 0.32s var(--ease-out) both;
 }
+
+.search-head::after {
+  content: '';
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  top: -150px;
+  right: -60px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.14), transparent 68%);
+  pointer-events: none;
+}
+
+.search-head > * { position: relative; z-index: 1; }
 
 .search-box {
   max-width: 720px;
@@ -185,5 +203,42 @@ onMounted(() => {
   font-size: 16px;
   margin: 0 0 6px;
   color: var(--ink);
+}
+
+.search-box :deep(.el-input__wrapper) { background: rgba(255, 255, 255, 0.88); }
+.search-box :deep(.el-input-group__append) {
+  padding: 0 22px;
+  border: none;
+  background: var(--brand-gradient);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.16);
+}
+.search-box :deep(.el-input-group__append .el-button) { color: #fff; }
+
+.filter-row {
+  padding-top: 18px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+}
+.result-head {
+  padding: 0 4px;
+  animation: fadeInUp 0.3s 0.04s var(--ease-out) both;
+}
+.result-head h2 { font-size: 19px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.result-count {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  color: var(--muted);
+  font-size: 12px;
+}
+.empty-box { animation: fadeInUp 0.3s var(--ease-out) both; }
+
+@media (max-width: 720px) {
+  .search-head { padding: 22px 18px; }
+  .filter-row { gap: 10px; }
+  .filter-row :deep(.el-radio-group) { max-width: 100%; overflow-x: auto; }
+  .result-head { gap: 12px; }
 }
 </style>

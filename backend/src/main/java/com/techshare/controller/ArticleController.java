@@ -2,9 +2,12 @@ package com.techshare.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.techshare.common.BusinessException;
 import com.techshare.common.Result;
+import com.techshare.common.UserContext;
 import com.techshare.entity.Article;
 import com.techshare.service.ArticleService;
+import com.techshare.service.BehaviorService;
 import com.techshare.service.PdfExportService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +17,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.ByteArrayOutputStream;
 import java.net.URLEncoder;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 用户文章接口（登录后）
@@ -26,6 +31,8 @@ public class ArticleController {
     private ArticleService articleService;
     @Autowired
     private PdfExportService pdfExportService;
+    @Autowired
+    private BehaviorService behaviorService;
 
     /** 创建原创文章 */
     @PostMapping
@@ -51,6 +58,31 @@ public class ArticleController {
 
 
 
+    /** 记录外部资源「阅读原文」点击 */
+    @PostMapping("/{id}/source-click")
+    public Result<Map<String, Object>> sourceClick(@PathVariable Long id) {
+        Article article = articleService.getById(id);
+        if (article == null) {
+            throw new BusinessException("文章不存在");
+        }
+        if (article.getResourceMode() == null || article.getResourceMode() != 2) {
+            throw new BusinessException("该内容不是外部聚合资源");
+        }
+        behaviorService.recordBehavior(4, id, article.getSourceId(), null);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sourceUrl", article.getSourceUrl());
+        data.put("sourceId", article.getSourceId());
+        return Result.success(data);
+    }
+
+    /** 设置文章可见性 */
+    @PutMapping("/{id}/visibility")
+    public Result<Map<String, Object>> setVisibility(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Object value = body.get("visibility");
+        Integer visibility = value == null ? null : Integer.valueOf(value.toString());
+        return Result.success(articleService.setVisibility(id, visibility));
+    }
+
     /** 我的文章列表 */
     @GetMapping("/mine")
     public Result<IPage<Article>> myArticles(
@@ -67,6 +99,13 @@ public class ArticleController {
         Article article = articleService.getById(id);
         if (article == null) {
             return ResponseEntity.notFound().build();
+        }
+        Long userId = UserContext.getUserId();
+        boolean isOwner = userId != null && userId.equals(article.getAuthorId());
+        boolean restricted = (article.getVisibility() != null && article.getVisibility() == 0)
+                || (article.getStatus() != null && article.getStatus() != 1);
+        if (restricted && !isOwner && !UserContext.isAdmin()) {
+            return ResponseEntity.status(userId == null ? 401 : 403).build();
         }
         ByteArrayOutputStream baos = pdfExportService.exportArticle(article);
         String fileName;

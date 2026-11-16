@@ -165,7 +165,7 @@ async function handleDelete(row) {
 }
 
 function exportPdf(row) {
-  const url = `http://localhost:8080/api/article/${row.articleId}/pdf`
+  const url = articleApi.pdfUrl(row.articleId)
   const token = localStorage.getItem('token')
   import('axios').then(async ({ default: axios }) => {
     const res = await axios.get(url, { responseType: 'blob', headers: token ? { Authorization: 'Bearer ' + token } : {} })

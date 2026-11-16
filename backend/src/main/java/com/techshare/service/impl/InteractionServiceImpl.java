@@ -67,6 +67,8 @@ public class InteractionServiceImpl implements InteractionService {
             behaviorService.recordBehavior(3, articleId, null, null);
             result.put("collected", true);
         }
+        Article latest = articleMapper.selectById(articleId);
+        result.put("collectCount", latest != null && latest.getCollectCount() != null ? latest.getCollectCount() : 0);
         return result;
     }
 
@@ -103,6 +105,8 @@ public class InteractionServiceImpl implements InteractionService {
                     .setSql("like_count = like_count + 1"));
             result.put("liked", true);
         }
+        Article latest = articleMapper.selectById(articleId);
+        result.put("likeCount", latest != null && latest.getLikeCount() != null ? latest.getLikeCount() : 0);
         return result;
     }
 

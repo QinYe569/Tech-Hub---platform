@@ -1,8 +1,14 @@
 package com.techshare.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.techshare.common.BusinessException;
 import com.techshare.common.Result;
 import com.techshare.common.UserContext;
 import com.techshare.entity.User;
+import com.techshare.entity.UserBehavior;
+import com.techshare.entity.UserCollect;
+import com.techshare.mapper.UserBehaviorMapper;
+import com.techshare.mapper.UserCollectMapper;
 import com.techshare.service.UserService;
 import com.techshare.utils.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +28,29 @@ public class UserController {
     private UserService userService;
     @Autowired
     private JwtUtil jwtUtil;
+    @Autowired
+    private UserBehaviorMapper behaviorMapper;
+    @Autowired
+    private UserCollectMapper collectMapper;
+
+    /** 个人隐私统计（仅统计本人数据） */
+    @GetMapping("/privacy")
+    public Result<Map<String, Object>> privacy() {
+        Long userId = UserContext.getUserId();
+        if (userId == null) {
+            throw new BusinessException(401, "未登录");
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("browseHistoryCount", behaviorMapper.selectCount(new LambdaQueryWrapper<UserBehavior>()
+                .eq(UserBehavior::getUserId, userId)
+                .eq(UserBehavior::getBehaviorType, 1)));
+        data.put("searchHistoryCount", behaviorMapper.selectCount(new LambdaQueryWrapper<UserBehavior>()
+                .eq(UserBehavior::getUserId, userId)
+                .eq(UserBehavior::getBehaviorType, 2)));
+        data.put("collectCount", collectMapper.selectCount(new LambdaQueryWrapper<UserCollect>()
+                .eq(UserCollect::getUserId, userId)));
+        return Result.success(data);
+    }
 
     /** 登录 */
     @PostMapping("/login")

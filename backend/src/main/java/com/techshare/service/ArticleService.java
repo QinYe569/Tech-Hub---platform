@@ -11,13 +11,13 @@ import java.util.Map;
 public interface ArticleService extends IService<Article> {
 
     /** 分页查询公开文章（首页/列表） */
-    IPage<Map<String, Object>> pagePublicArticles(Page<Article> page, Long categoryId, Integer difficulty, String keyword);
+    IPage<Map<String, Object>> pagePublicArticles(Page<Article> page, Long categoryId, Integer difficulty, String keyword, String sort);
 
     /** 获取文章详情（含浏览量+1） */
     Map<String, Object> getArticleDetail(Long articleId);
 
     /** 搜索 */
-    IPage<Map<String, Object>> search(Page<Article> page, String keyword, Long categoryId, Integer difficulty);
+    IPage<Map<String, Object>> search(Page<Article> page, String keyword, Long categoryId, Integer difficulty, String sort);
 
     /** 站内原创：创建 */
     Article createOriginal(Article article);
@@ -31,11 +31,14 @@ public interface ArticleService extends IService<Article> {
     /** 获取当前用户的文章列表 */
     IPage<Article> pageMyArticles(Page<Article> page, Integer status);
 
+    /** 设置文章可见性（仅作者或管理员） */
+    Map<String, Object> setVisibility(Long articleId, Integer visibility);
+
     /** 管理员：审核 */
     void audit(Long articleId, Integer status, String reason);
 
     /** 管理员：分页全部文章 */
-    IPage<Map<String, Object>> pageAllAdmin(Page<Article> page, Integer status, String keyword);
+    IPage<Map<String, Object>> pageAllAdmin(Page<Article> page, Integer status, String keyword, Long categoryId);
 
     /** 管理员：创建外部资源聚合 */
     Article createAggregated(Article article);

@@ -1,8 +1,7 @@
 <template>
   <div>
-    <AppHeader />
     <main class="page-container">
-      <div class="editor-head">
+      <div class="editor-head panel reveal-item">
         <div>
           <h1 class="page-title">{{ form.articleId ? '编辑文章' : '写文章' }}</h1>
           <p class="page-subtitle">支持富文本排版与代码块，保存草稿后可随时继续编辑</p>
@@ -11,15 +10,15 @@
       </div>
 
       <el-alert
-        v-if="readonly"
-        title="当前文章处于待审核或已发布状态，不能直接编辑。待审核请等待审核结果；已发布文章如需修改，请先联系管理员或新建文章。"
+        v-if="form.articleId && (originalStatus === 0 || originalStatus === 1)"
+        title="当前文章可以继续修改；保存草稿会转为草稿，提交发布后将重新进入审核，审核期间不再公开展示。"
         type="warning"
         :closable="false"
         show-icon
         class="readonly-tip"
       />
 
-      <div v-loading="loading" class="panel editor-panel">
+      <div v-loading="loading" class="panel editor-panel reveal-item" style="--stagger: 1">
         <el-form label-position="top">
           <el-form-item label="文章标题" required>
             <el-input
@@ -28,23 +27,23 @@
               show-word-limit
               size="large"
               placeholder="请输入文章标题"
-              :disabled="readonly"
+              
             />
           </el-form-item>
 
           <div class="meta-row">
             <el-form-item label="技术分类" required>
-              <el-select v-model="form.categoryId" placeholder="请选择分类" :disabled="readonly" style="width: 160px">
+              <el-select v-model="form.categoryId" placeholder="请选择分类"  style="width: 160px">
                 <el-option v-for="item in CATEGORIES" :key="item.id" :label="item.name" :value="item.id" />
               </el-select>
             </el-form-item>
             <el-form-item label="学习难度" required>
-              <el-select v-model="form.difficulty" placeholder="请选择难度" :disabled="readonly" style="width: 140px">
+              <el-select v-model="form.difficulty" placeholder="请选择难度"  style="width: 140px">
                 <el-option v-for="item in DIFFICULTIES" :key="item.id" :label="item.name" :value="item.id" />
               </el-select>
             </el-form-item>
             <el-form-item label="可见范围" required>
-              <el-radio-group v-model="form.visibility" :disabled="readonly">
+              <el-radio-group v-model="form.visibility" >
                 <el-radio :value="1">公开</el-radio>
                 <el-radio :value="0">私密</el-radio>
               </el-radio-group>
@@ -68,8 +67,8 @@
         <div class="editor-foot">
           <span class="muted">提交发布后文章进入待审核状态，审核通过后才会对外展示。</span>
           <div class="foot-buttons">
-            <el-button :loading="saving" :disabled="readonly" @click="handleSaveDraft">保存草稿</el-button>
-            <el-button type="primary" :loading="publishing" :disabled="readonly" @click="handlePublish">
+            <el-button :loading="saving"  @click="handleSaveDraft">保存草稿</el-button>
+            <el-button type="primary" :loading="publishing"  @click="handlePublish">
               提交发布
             </el-button>
           </div>
@@ -85,16 +84,16 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import '@wangeditor/editor/dist/css/style.css'
-import AppHeader from '../components/AppHeader.vue'
 import { getArticleDetail, publishArticle, saveDraft } from '../api/article'
 import { CATEGORIES, DIFFICULTIES } from '../constants'
+import { currentUserId, isAdmin } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
 const publishing = ref(false)
-const readonly = ref(false)
+const originalStatus = ref(null)
 
 const editorRef = shallowRef()
 const toolbarConfig = {
@@ -135,13 +134,18 @@ async function loadArticle(id) {
       return
     }
     const data = res.data
+    if (Number(data.authorId) !== currentUserId() && !isAdmin()) {
+      ElMessage.error('只能编辑自己的文章')
+      router.push('/personal?tab=articles')
+      return
+    }
     form.articleId = data.articleId
     form.title = data.title || ''
     form.content = data.content || ''
     form.categoryId = data.categoryId || 2
     form.difficulty = data.difficulty || 2
     form.visibility = Number(data.visibility) === 0 ? 0 : 1
-    readonly.value = Number(data.status) === 0 || Number(data.status) === 1
+    originalStatus.value = Number(data.status)
   } finally {
     loading.value = false
   }
@@ -213,11 +217,15 @@ onBeforeUnmount(() => {
 <style scoped>
 .editor-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  background: linear-gradient(120deg, rgba(255, 255, 255, 0.82), rgba(239, 246, 255, 0.68));
 }
+
+.editor-head .page-subtitle { margin-bottom: 0; }
 
 .readonly-tip {
   margin-bottom: 14px;
@@ -269,5 +277,47 @@ onBeforeUnmount(() => {
   .editor-content {
     height: 360px;
   }
+}
+
+.editor-panel { padding: 26px; }
+.editor-panel :deep(.el-form-item__label) { color: var(--ink); font-weight: 600; }
+.meta-row {
+  gap: 22px;
+  padding: 16px 18px 0;
+  margin-bottom: 20px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.58);
+}
+.meta-row .el-form-item { margin-bottom: 16px; }
+.editor-shell {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(51, 65, 85, 0.06);
+}
+.editor-toolbar {
+  position: relative;
+  z-index: 2;
+  background: rgba(248, 250, 252, 0.92);
+  backdrop-filter: blur(12px);
+}
+.editor-content { background: rgba(255, 255, 255, 0.9); }
+.editor-content :deep(.w-e-text-container) { background: rgba(255, 255, 255, 0.9); }
+.editor-foot {
+  margin-top: 22px;
+  padding: 16px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.64);
+}
+.editor-foot .el-button { min-width: 104px; }
+.readonly-tip { border-radius: 12px; }
+
+@media (max-width: 720px) {
+  .editor-head { align-items: flex-start; padding: 18px; }
+  .editor-panel { padding: 16px; }
+  .meta-row { gap: 12px; padding: 14px 14px 0; }
+  .foot-buttons { width: 100%; }
+  .foot-buttons .el-button { flex: 1; }
 }
 </style>

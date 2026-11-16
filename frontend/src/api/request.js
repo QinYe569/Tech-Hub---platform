@@ -30,9 +30,8 @@ request.interceptors.response.use(
       clearAuth()
       ElMessage.warning(result.msg || '登录已失效，请重新登录')
       const current = window.location.pathname + window.location.search
-      if (!current.startsWith('/login') && !current.startsWith('/admin/login')) {
-        const loginPath = current.startsWith('/admin') ? '/admin/login' : '/login'
-        window.location.href = `${loginPath}?redirect=${encodeURIComponent(current)}`
+      if (!current.startsWith('/login')) {
+        window.location.href = `/login?redirect=${encodeURIComponent(current)}`
       }
       return result
     }

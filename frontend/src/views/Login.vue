@@ -1,49 +1,59 @@
 <template>
-  <div class="auth-page">
-    <div class="auth-card">
-      <div class="auth-head">
-        <router-link to="/" class="brand">
-          <span class="brand-mark">TS</span>
-          <span>技术知识分享平台</span>
-        </router-link>
-        <h1>登录</h1>
-        <p>登录后可收藏、评论、创作并获取个性化推荐</p>
-      </div>
+  <AuthLayout
+    eyebrow="WELCOME BACK"
+    title="登录"
+    subtitle="一个入口，继续你的技术探索与知识创作"
+    aside-title="把散落的技术知识，聚合成清晰的学习路径"
+    aside-description="聚合掘金、博客园、CSDN 等公开技术博客与教程，按你的搜索与浏览偏好自动推荐。"
+    :features="features"
+    note="浏览与搜索记录仅本人可见，支持一键清空"
+  >
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
+      <el-form-item label="用户名" prop="username">
+        <el-input
+          v-model="form.username"
+          placeholder="请输入用户名"
+          size="large"
+          clearable
+          :prefix-icon="User"
+        />
+      </el-form-item>
+      <el-form-item label="密码" prop="password">
+        <el-input
+          v-model="form.password"
+          type="password"
+          placeholder="请输入密码"
+          size="large"
+          show-password
+          :prefix-icon="Lock"
+          @keyup.enter="handleLogin"
+        />
+      </el-form-item>
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent>
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入用户名" size="large" clearable />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            placeholder="请输入密码"
-            size="large"
-            show-password
-            @keyup.enter="handleLogin"
-          />
-        </el-form-item>
-        <el-button type="primary" size="large" class="submit-btn" :loading="loading" @click="handleLogin">
-          登录
-        </el-button>
-      </el-form>
+      <el-button type="primary" size="large" class="auth-submit" :loading="loading" @click="handleLogin">
+        <span>登录</span>
+        <el-icon><ArrowRight /></el-icon>
+      </el-button>
+    </el-form>
 
-      <div class="auth-foot">
-        <span>还没有账号？</span>
-        <router-link to="/register" class="text-link">立即注册</router-link>
-      </div>
-      <div class="auth-foot secondary">
-        <router-link to="/admin/login" class="text-link">管理员后台入口</router-link>
-      </div>
+    <div class="auth-assist">
+      <span>体验账号 <code>demo</code> / <code>123456</code></span>
+      <button type="button" class="auth-fill" @click="fillDemo">一键填入</button>
     </div>
-  </div>
+
+    <div class="auth-foot">
+      <span>还没有账号？</span>
+      <router-link to="/register" class="auth-link">立即注册</router-link>
+    </div>
+  </AuthLayout>
 </template>
 
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowRight, EditPen, Lock, MagicStick, Search, User } from '@element-plus/icons-vue'
+import AuthLayout from '../components/AuthLayout.vue'
 import { login } from '../api/user'
 import { setAuth } from '../utils/auth'
 
@@ -56,13 +66,35 @@ const form = reactive({
   password: ''
 })
 
+const features = [
+  { icon: Search, title: '一站式检索', description: '关键词搜索，多来源统一整理展示' },
+  { icon: MagicStick, title: '个性化推荐', description: '依据搜索与浏览行为匹配学习资源' },
+  { icon: EditPen, title: '原创与导出', description: '撰写博客、论文并导出 PDF' }
+]
+
 const rules = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
+function fillDemo() {
+  form.username = 'demo'
+  form.password = '123456'
+}
+
+function getLoginTarget(isAdmin) {
+  const value = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const redirect = value.startsWith('/') && !value.startsWith('//') ? value : ''
+  const isAdminPath = redirect === '/admin' || redirect.startsWith('/admin/')
+
+  if (isAdmin) {
+    return isAdminPath && redirect !== '/admin/login' ? redirect : '/admin/dashboard'
+  }
+  return redirect && !isAdminPath ? redirect : '/'
+}
+
 async function handleLogin() {
-  if (!formRef.value) return
+  if (!formRef.value || loading.value) return
   await formRef.value.validate(async valid => {
     if (!valid) return
     loading.value = true
@@ -77,92 +109,10 @@ async function handleLogin() {
         role: data.role
       })
       ElMessage.success('登录成功')
-      const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-      router.replace(redirect)
+      router.replace(getLoginTarget(Number(data.role) === 1))
     } finally {
       loading.value = false
     }
   })
 }
 </script>
-
-<style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background:
-    radial-gradient(circle at 15% 20%, rgba(31, 111, 235, 0.12), transparent 32%),
-    radial-gradient(circle at 85% 80%, rgba(15, 118, 110, 0.1), transparent 36%),
-    #f5f7fa;
-}
-
-.auth-card {
-  width: 100%;
-  max-width: 420px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
-}
-
-.auth-head {
-  margin-bottom: 22px;
-}
-
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  margin-bottom: 18px;
-}
-
-.brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  background: var(--brand);
-  color: #fff;
-  font-size: 11px;
-}
-
-h1 {
-  font-size: 24px;
-  margin: 0 0 6px;
-}
-
-p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.submit-btn {
-  width: 100%;
-  margin-top: 6px;
-}
-
-.auth-foot {
-  margin-top: 18px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.auth-foot.secondary {
-  margin-top: 8px;
-}
-
-.text-link {
-  color: var(--brand);
-  margin-left: 4px;
-}
-</style>

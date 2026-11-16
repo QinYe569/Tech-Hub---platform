@@ -2,7 +2,8 @@
   <el-container v-if="!isFullscreen" class="layout">
     <el-header class="header">
       <div class="header-inner">
-        <router-link to="/home" class="logo">
+        <BackButton v-if="route.path !== '/'" />
+        <router-link to="/" class="logo">
           <el-icon :size="24"><Collection /></el-icon>
           <span>技术汇</span>
         </router-link>
@@ -26,7 +27,7 @@
 
         <div class="nav">
           <template v-if="userStore.token">
-            <el-button type="primary" @click="$router.push('/create')">
+            <el-button type="primary" @click="$router.push('/editor')">
               <el-icon><EditPen /></el-icon>
               发表文章
             </el-button>
@@ -37,7 +38,7 @@
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item @click="$router.push('/my')">
+                  <el-dropdown-item @click="$router.push('/personal')">
                     <el-icon><User /></el-icon>我的主页
                   </el-dropdown-item>
                   <el-dropdown-item v-if="userStore.userInfo?.role === 1" @click="$router.push('/admin')">
@@ -59,7 +60,11 @@
     </el-header>
 
     <el-main class="main">
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <transition name="page" mode="out-in">
+          <component :is="Component" :key="route.path" />
+        </transition>
+      </router-view>
     </el-main>
 
     <el-footer class="footer">
@@ -75,6 +80,7 @@ import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from './store/user'
 import { ElMessage } from 'element-plus'
+import BackButton from './components/BackButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -87,14 +93,14 @@ function doSearch() {
   if (kw) {
     router.push({ path: '/search', query: { keyword: kw } })
   } else {
-    router.push('/home')
+    router.push('/')
   }
 }
 
 function handleLogout() {
   userStore.logout()
   ElMessage.success('已退出登录')
-  router.push('/home')
+  router.push('/')
 }
 </script>
 
@@ -104,10 +110,10 @@ function handleLogout() {
 
 /* Header — 毛玻璃 + 悬浮阴影 */
 .header {
-  background: rgba(255,255,255,0.85);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(0,0,0,0.04);
+  background: rgba(255,255,255,0.76);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border-bottom: 1px solid rgba(255,255,255,0.72);
   padding: 0;
   position: sticky;
   top: 0;
@@ -115,9 +121,9 @@ function handleLogout() {
   box-shadow: 0 1px 8px rgba(0,0,0,0.04);
 }
 .header-inner {
-  max-width: 1600px;
+  max-width: 1280px;
   margin: 0 auto;
-  height: 64px;
+  height: 68px;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -165,20 +171,26 @@ function handleLogout() {
 .user-info:hover { background: var(--bg-muted); }
 
 .main {
-  max-width: 1600px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 28px 32px;
+  padding: 28px 32px 20px;
   flex: 1;
   width: 100%;
 }
+
+.nav { margin-left: auto; }
+.search-bar .el-input__wrapper { background: rgba(255, 255, 255, 0.66); }
+.search-bar:focus-within .el-input__wrapper { background: rgba(255, 255, 255, 0.96); }
 
 /* Footer */
 .footer {
   text-align: center;
   color: var(--text-muted);
-  padding: 28px 20px;
-  border-top: 1px solid var(--border);
-  background: #fff;
+  padding: 24px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   font-size: 13px;
 }
 .footer p { margin: 4px 0; }
@@ -189,4 +201,41 @@ function handleLogout() {
   transition: color 0.2s;
 }
 .footer .footer-links a:hover { color: var(--primary); }
+
+.page-enter-active { transition: opacity var(--route-duration) ease; }
+.page-leave-active { transition: opacity 80ms ease; }
+.page-enter-from,
+.page-leave-to { opacity: 0; }
+
+@media (max-width: 960px) {
+  .header-inner { gap: 14px; padding: 0 20px; }
+  .main { padding: 22px 20px 16px; }
+  .logo { min-width: 116px; }
+}
+
+@media (max-width: 720px) {
+  .header { height: auto; }
+  .header-inner {
+    height: auto;
+    min-height: 62px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .logo { min-width: 0; font-size: 18px; }
+  .logo .el-icon { display: none; }
+  .search-bar { order: 3; flex-basis: 100%; max-width: none; }
+  .search-bar .el-input { font-size: 13px; }
+  .nav { gap: 6px; }
+  .nav .el-button { padding: 8px 11px; }
+  .nav .el-button .el-icon { display: none; }
+  .user-info { padding-right: 4px; }
+  .main { padding: 16px 12px 12px; }
+  .footer { padding: 18px 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active,
+  .page-leave-active { transition: none; }
+}
 </style>

@@ -4,7 +4,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.techshare.common.BusinessException;
 import com.techshare.common.UserContext;
+import com.techshare.entity.Article;
+import com.techshare.entity.ArticleComment;
+import com.techshare.entity.ArticleLike;
 import com.techshare.entity.User;
+import com.techshare.entity.UserCollect;
+import com.techshare.mapper.ArticleCommentMapper;
+import com.techshare.mapper.ArticleLikeMapper;
+import com.techshare.mapper.ArticleMapper;
+import com.techshare.mapper.UserCollectMapper;
 import com.techshare.mapper.UserMapper;
 import com.techshare.service.UserService;
 import com.techshare.utils.JwtUtil;
@@ -13,13 +21,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
     @Autowired
     private JwtUtil jwtUtil;
+    @Autowired
+    private ArticleMapper articleMapper;
+    @Autowired
+    private UserCollectMapper collectMapper;
+    @Autowired
+    private ArticleCommentMapper commentMapper;
+    @Autowired
+    private ArticleLikeMapper likeMapper;
 
     @Override
     public String login(String username, String password) {
@@ -66,13 +84,31 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (user == null) {
             throw new BusinessException("用户不存在");
         }
+        List<Article> articles = articleMapper.selectList(new LambdaQueryWrapper<Article>()
+                .select(Article::getArticleId, Article::getStatus, Article::getViewCount)
+                .eq(Article::getAuthorId, userId));
+        List<Long> articleIds = articles.stream().map(Article::getArticleId).collect(Collectors.toList());
+
         Map<String, Object> result = new HashMap<>();
-        result.put("id", user.getId());
+        result.put("userId", user.getId());
         result.put("username", user.getUsername());
         result.put("nickname", user.getNickname());
         result.put("email", user.getEmail());
         result.put("avatar", user.getAvatar());
         result.put("role", user.getRole());
+        result.put("accountStatus", user.getAccountStatus());
+        result.put("createTime", user.getCreateTime());
+        result.put("articleCount", articles.size());
+        result.put("publishedArticleCount", articles.stream()
+                .filter(article -> Integer.valueOf(1).equals(article.getStatus())).count());
+        result.put("totalViewCount", articles.stream()
+                .mapToLong(article -> article.getViewCount() == null ? 0 : article.getViewCount()).sum());
+        result.put("receivedLikeCount", articleIds.isEmpty() ? 0L : likeMapper.selectCount(
+                new LambdaQueryWrapper<ArticleLike>().in(ArticleLike::getArticleId, articleIds)));
+        result.put("collectCount", collectMapper.selectCount(new LambdaQueryWrapper<UserCollect>()
+                .eq(UserCollect::getUserId, userId)));
+        result.put("commentCount", commentMapper.selectCount(new LambdaQueryWrapper<ArticleComment>()
+                .eq(ArticleComment::getUserId, userId)));
         return result;
     }
 

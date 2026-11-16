@@ -10,19 +10,19 @@ import Register from '../views/Register.vue'
 import Editor from '../views/Editor.vue'
 import Personal from '../views/Personal.vue'
 
-import AdminLogin from '../views/admin/AdminLogin.vue'
 import AdminLayout from '../views/admin/AdminLayout.vue'
 import Dashboard from '../views/admin/Dashboard.vue'
 import ArticleAudit from '../views/admin/ArticleAudit.vue'
 import UserManage from '../views/admin/UserManage.vue'
 import CommentManage from '../views/admin/CommentManage.vue'
+import CategorySourceManage from '../views/admin/CategorySourceManage.vue'
 
 const routes = [
   { path: '/', name: 'home', component: Home },
   { path: '/search', name: 'search', component: Search },
   { path: '/article/:id', name: 'article-detail', component: ArticleDetail },
-  { path: '/login', name: 'login', component: Login },
-  { path: '/register', name: 'register', component: Register },
+  { path: '/login', name: 'login', component: Login, meta: { fullscreen: true } },
+  { path: '/register', name: 'register', component: Register, meta: { fullscreen: true } },
   {
     path: '/editor/:id?',
     name: 'editor',
@@ -37,19 +37,19 @@ const routes = [
   },
   {
     path: '/admin/login',
-    name: 'admin-login',
-    component: AdminLogin
+    redirect: to => ({ path: '/login', query: to.query })
   },
   {
     path: '/admin',
     component: AdminLayout,
-    meta: { requiresAuth: true, requiresAdmin: true },
+    meta: { requiresAuth: true, requiresAdmin: true, fullscreen: true },
     redirect: '/admin/dashboard',
     children: [
       { path: 'dashboard', name: 'admin-dashboard', component: Dashboard },
       { path: 'articles', name: 'admin-articles', component: ArticleAudit },
       { path: 'users', name: 'admin-users', component: UserManage },
-      { path: 'comments', name: 'admin-comments', component: CommentManage }
+      { path: 'comments', name: 'admin-comments', component: CommentManage },
+      { path: 'taxonomy', name: 'admin-taxonomy', component: CategorySourceManage }
     ]
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }
@@ -69,14 +69,7 @@ router.beforeEach(to => {
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
   const requiresAdmin = to.matched.some(record => record.meta.requiresAdmin)
 
-  if (to.path === '/admin/login' && token && user && Number(user.role) === 1) {
-    return '/admin/dashboard'
-  }
-
   if (requiresAuth && !token) {
-    if (to.path.startsWith('/admin')) {
-      return { path: '/admin/login', query: { redirect: to.fullPath } }
-    }
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
