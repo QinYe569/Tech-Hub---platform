@@ -51,5 +51,5 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  return { token, userInfo, login, register, logout, getProfile, checkLogin }
+  return { token, userInfo, setAuth, login, register, logout, getProfile, checkLogin }
 })

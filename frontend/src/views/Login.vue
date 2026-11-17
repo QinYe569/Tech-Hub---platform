@@ -55,10 +55,11 @@ import { ElMessage } from 'element-plus'
 import { ArrowRight, EditPen, Lock, MagicStick, Search, User } from '@element-plus/icons-vue'
 import AuthLayout from '../components/AuthLayout.vue'
 import { login } from '../api/user'
-import { setAuth } from '../utils/auth'
+import { useUserStore } from '../store/user'
 
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
 const formRef = ref()
 const loading = ref(false)
 const form = reactive({
@@ -102,7 +103,7 @@ async function handleLogin() {
       const res = await login({ username: form.username.trim(), password: form.password })
       if (res.code !== 200 || !res.data) return
       const data = res.data
-      setAuth(data.token, {
+      userStore.setAuth(data.token, {
         userId: data.userId,
         username: data.username,
         nickname: data.nickname,

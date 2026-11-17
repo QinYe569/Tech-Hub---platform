@@ -64,10 +64,12 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import BackButton from '../../components/BackButton.vue'
-import { clearAuth, getUser } from '../../utils/auth'
+import { useUserStore } from '../../store/user'
+import { getUser } from '../../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const user = computed(() => getUser() || {})
 const today = new Date().toLocaleDateString('zh-CN')
 
@@ -81,7 +83,7 @@ const titles = {
 const currentTitle = computed(() => titles[route.path] || '管理后台')
 
 function logout() {
-  clearAuth()
+  userStore.logout()
   ElMessage.success('已退出后台')
   router.push('/login')
 }
