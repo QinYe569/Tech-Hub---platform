@@ -104,7 +104,7 @@ public class AdminController {
                     .or().like(User::getNickname, value)
                     .or().like(User::getEmail, value));
         }
-        wrapper.orderByDesc(User::getCreateTime);
+        wrapper.orderByAsc(User::getId);
         IPage<User> result = userMapper.selectPage(new Page<>(page, size), wrapper);
         Page<Map<String, Object>> response = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
         List<User> records = result.getRecords();

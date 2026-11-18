@@ -107,7 +107,7 @@
                 </template>
               </el-table-column>
               <el-table-column prop="updateTime" label="更新时间" width="170" />
-              <el-table-column label="操作" width="250" fixed="right">
+              <el-table-column label="操作" width="290" fixed="right">
                 <template #default="{ row }">
                   <el-button text type="primary" size="small" @click="router.push(`/article/${row.articleId}`)">查看</el-button>
                   <el-button
@@ -127,6 +127,7 @@
                     {{ Number(row.visibility) === 1 ? '设为私密' : '设为公开' }}
                   </el-button>
                   <el-button text type="success" size="small" @click="handleExport(row)">导出</el-button>
+                  <el-button text type="danger" size="small" @click="handleDelete(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -258,7 +259,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import ArticleCard from '../components/ArticleCard.vue'
-import { exportArticlePdf, setArticleVisibility } from '../api/article'
+import { deleteArticle, exportArticlePdf, setArticleVisibility } from '../api/article'
 import {
   clearHistory as clearHistoryApi,
   getHistory,
@@ -383,6 +384,25 @@ async function toggleVisibility(row) {
   if (res.code !== 200) return
   row.visibility = res.data.visibility
   ElMessage.success(target === 1 ? '已设为公开' : '已设为私密')
+}
+
+async function handleDelete(row) {
+  try {
+    await ElMessageBox.confirm(`确定删除《${row.title}》吗？删除后不可恢复。`, '删除文章', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消'
+    })
+  } catch (e) {
+    return
+  }
+  const res = await deleteArticle(row.articleId)
+  if (res.code !== 200) return
+  ElMessage.success('文章已删除')
+  if (articles.value.length === 1 && articleQuery.pageNum > 1) {
+    articleQuery.pageNum -= 1
+  }
+  await Promise.all([loadArticles(), loadProfile()])
 }
 
 async function handleExport(row) {

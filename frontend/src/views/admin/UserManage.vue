@@ -115,6 +115,8 @@ function reset() {
   reload()
 }
 
+onMounted(load)
+
 async function toggleStatus(row) {
   const target = Number(row.accountStatus) === 0 ? 1 : 0
   const actionText = target === 1 ? '禁用' : '启用'

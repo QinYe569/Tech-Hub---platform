@@ -36,7 +36,7 @@ public class PdfExportServiceImpl implements PdfExportService {
             body = "<p>" + body.replace("\n", "</p><p>") + "</p>";
         }
 
-        return "<!DOCTYPE html><html><head><meta charset='UTF-8'>" +
+        return "<!DOCTYPE html><html><head><meta charset='UTF-8'/>" +
                 "<style>" +
                 "body { font-family: SimSun, '宋体', serif; font-size: 14px; line-height: 1.8; color: #333; padding: 40px; }" +
                 "h1 { font-size: 24px; border-bottom: 2px solid #333; padding-bottom: 10px; }" +

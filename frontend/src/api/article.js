@@ -103,6 +103,10 @@ export function setArticleVisibility(articleId, visibility) {
   return request.put(`/article/${articleId}/visibility`, { visibility })
 }
 
+export function deleteArticle(articleId) {
+  return request.delete(`/article/${articleId}`)
+}
+
 function parseFileName(disposition, fallback) {
   if (!disposition) return fallback
   const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
