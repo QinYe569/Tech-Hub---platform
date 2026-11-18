@@ -106,28 +106,34 @@
                   <span class="muted small">浏览 {{ row.viewCount || 0 }} · 赞 {{ row.likeCount || 0 }}</span>
                 </template>
               </el-table-column>
-              <el-table-column prop="updateTime" label="更新时间" width="170" />
-              <el-table-column label="操作" width="290" fixed="right">
+              <el-table-column label="更新时间" width="190">
                 <template #default="{ row }">
-                  <el-button text type="primary" size="small" @click="router.push(`/article/${row.articleId}`)">查看</el-button>
-                  <el-button
-                    text
-                    type="primary"
-                    size="small"
-                    @click="router.push(`/editor/${row.articleId}`)"
-                  >
-                    编辑
-                  </el-button>
-                  <el-button
-                    text
-                    type="warning"
-                    size="small"
-                    @click="toggleVisibility(row)"
-                  >
-                    {{ Number(row.visibility) === 1 ? '设为私密' : '设为公开' }}
-                  </el-button>
-                  <el-button text type="success" size="small" @click="handleExport(row)">导出</el-button>
-                  <el-button text type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+                  <span class="time-text">{{ formatDateTime(row.updateTime) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="380">
+                <template #default="{ row }">
+                  <div class="row-actions">
+                    <el-button text type="primary" size="small" @click="router.push(`/article/${row.articleId}`)">查看</el-button>
+                    <el-button
+                      text
+                      type="primary"
+                      size="small"
+                      @click="router.push(`/editor/${row.articleId}`)"
+                    >
+                      编辑
+                    </el-button>
+                    <el-button
+                      text
+                      type="warning"
+                      size="small"
+                      @click="toggleVisibility(row)"
+                    >
+                      {{ Number(row.visibility) === 1 ? '设为私密' : '设为公开' }}
+                    </el-button>
+                    <el-button v-if="Number(row.status) === 1" text type="success" size="small" @click="handleExport(row)">导出</el-button>
+                    <el-button text type="danger" size="small" @click="handleDelete(row)">删除</el-button>
+                  </div>
                 </template>
               </el-table-column>
             </el-table>
@@ -405,6 +411,11 @@ async function handleDelete(row) {
   await Promise.all([loadArticles(), loadProfile()])
 }
 
+function formatDateTime(time) {
+  if (!time) return '-'
+  return String(time).replace('T', ' ').slice(0, 19)
+}
+
 async function handleExport(row) {
   const res = await exportArticlePdf(row.articleId)
   if (res.code !== 200 || !res.data) return
@@ -565,6 +576,24 @@ onMounted(() => {
   margin-bottom: 14px;
 }
 
+.row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.row-actions :deep(.el-button) {
+  margin-left: 0;
+  padding: 4px 6px;
+}
+
+.time-text {
+  white-space: nowrap;
+  color: #6b7280;
+  font-size: 13px;
+}
+
 .title-link {
   color: var(--ink);
   font-weight: 500;
@@ -669,6 +698,7 @@ onMounted(() => {
   padding: 26px 28px;
   overflow: hidden;
 }
+
 .profile-card::after {
   content: '';
   position: absolute;
@@ -680,6 +710,7 @@ onMounted(() => {
   background: radial-gradient(circle, rgba(99, 102, 241, 0.14), transparent 68%);
   pointer-events: none;
 }
+
 .profile-card > * { position: relative; z-index: 1; }
 .name-row h1 { letter-spacing: -0.025em; color: var(--ink); }
 .profile-stats {
