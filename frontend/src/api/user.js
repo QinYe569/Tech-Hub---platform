@@ -21,6 +21,14 @@ export function getProfile() {
   return request.get('/user/profile')
 }
 
+export function updateProfile(data) {
+  return request.put('/user/profile', data)
+}
+
+export function updatePassword(data) {
+  return request.put('/user/password', data)
+}
+
 export function getMyArticles(params = {}) {
   const { status, pageNum = 1, pageSize = 10 } = params
   return request

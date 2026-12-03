@@ -36,10 +36,11 @@ export const BEHAVIOR_TYPE = {
 export const CATEGORIES = [
   { id: 1, name: '前端' },
   { id: 2, name: '后端' },
-  { id: 3, name: '数据库' },
-  { id: 4, name: '算法' },
-  { id: 5, name: '运维' },
-  { id: 6, name: '人工智能' }
+  { id: 3, name: '操作系统' },
+  { id: 4, name: '数据库' },
+  { id: 5, name: '算法' },
+  { id: 6, name: '计算机网络' },
+  { id: 7, name: '软件工程' }
 ]
 
 export const DIFFICULTIES = [

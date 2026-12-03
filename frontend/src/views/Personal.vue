@@ -62,6 +62,39 @@
               <el-descriptions-item label="注册时间">{{ profile.createTime }}</el-descriptions-item>
               <el-descriptions-item label="发布文章">{{ profile.publishedArticleCount || 0 }} 篇</el-descriptions-item>
             </el-descriptions>
+            <div class="edit-grid">
+              <div class="edit-card">
+                <h3 class="edit-title">修改资料</h3>
+                <el-form label-width="64px" @submit.prevent>
+                  <el-form-item label="昵称">
+                    <el-input v-model="profileForm.nickname" maxlength="20" show-word-limit placeholder="2-20 个字符" />
+                  </el-form-item>
+                  <el-form-item label="邮箱">
+                    <el-input v-model="profileForm.email" maxlength="50" placeholder="选填，用于联系" />
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button type="primary" :loading="profileSaving" @click="saveProfile">保存资料</el-button>
+                  </el-form-item>
+                </el-form>
+              </div>
+              <div class="edit-card">
+                <h3 class="edit-title">修改密码</h3>
+                <el-form label-width="64px" @submit.prevent>
+                  <el-form-item label="原密码">
+                    <el-input v-model="pwdForm.oldPassword" type="password" show-password placeholder="当前登录密码" />
+                  </el-form-item>
+                  <el-form-item label="新密码">
+                    <el-input v-model="pwdForm.newPassword" type="password" show-password placeholder="不少于 6 位" />
+                  </el-form-item>
+                  <el-form-item label="确认">
+                    <el-input v-model="pwdForm.confirmPassword" type="password" show-password placeholder="再次输入新密码" />
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button type="primary" :loading="pwdSaving" @click="savePassword">修改密码</el-button>
+                  </el-form-item>
+                </el-form>
+              </div>
+            </div>
             <div class="quick-actions">
               <el-button type="primary" @click="router.push('/editor')">写新文章</el-button>
               <el-button @click="activeTab = 'articles'">管理我的文章</el-button>
@@ -272,7 +305,9 @@ import {
   getMyArticles,
   getMyCollects,
   getPrivacy,
-  getProfile
+  getProfile,
+  updatePassword,
+  updateProfile
 } from '../api/user'
 import {
   accountStatusMeta,
@@ -282,6 +317,7 @@ import {
   visibilityMeta
 } from '../constants'
 import { downloadBase64File } from '../utils/download'
+import { getUser, setUser } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -289,6 +325,10 @@ const activeTab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'p
 
 const profile = ref({})
 const profileLoading = ref(false)
+const profileForm = reactive({ nickname: '', email: '' })
+const profileSaving = ref(false)
+const pwdForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
+const pwdSaving = ref(false)
 
 const articles = ref([])
 const articleTotal = ref(0)
@@ -317,9 +357,63 @@ async function loadProfile() {
     const res = await getProfile()
     if (res.code === 200 && res.data) {
       profile.value = res.data
+      profileForm.nickname = res.data.nickname || ''
+      profileForm.email = res.data.email || ''
     }
   } finally {
     profileLoading.value = false
+  }
+}
+
+async function saveProfile() {
+  const nickname = String(profileForm.nickname || '').trim()
+  if (!nickname) {
+    ElMessage.warning('昵称不能为空')
+    return
+  }
+  if (nickname.length > 20) {
+    ElMessage.warning('昵称不能超过 20 个字符')
+    return
+  }
+  profileSaving.value = true
+  try {
+    const res = await updateProfile({ nickname, email: String(profileForm.email || '').trim() })
+    if (res.code !== 200) return
+    ElMessage.success('资料已更新')
+    await loadProfile()
+    const current = getUser() || {}
+    setUser({ ...current, nickname })
+  } finally {
+    profileSaving.value = false
+  }
+}
+
+async function savePassword() {
+  if (!pwdForm.oldPassword || !pwdForm.newPassword) {
+    ElMessage.warning('请填写原密码和新密码')
+    return
+  }
+  if (pwdForm.newPassword.length < 6) {
+    ElMessage.warning('新密码不少于 6 位')
+    return
+  }
+  if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+    ElMessage.warning('两次输入的新密码不一致')
+    return
+  }
+  pwdSaving.value = true
+  try {
+    const res = await updatePassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword
+    })
+    if (res.code !== 200) return
+    ElMessage.success('密码已修改，下次登录请使用新密码')
+    pwdForm.oldPassword = ''
+    pwdForm.newPassword = ''
+    pwdForm.confirmPassword = ''
+  } finally {
+    pwdSaving.value = false
   }
 }
 
@@ -567,6 +661,32 @@ onMounted(() => {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+.edit-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.edit-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px 4px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.edit-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .edit-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .toolbar {

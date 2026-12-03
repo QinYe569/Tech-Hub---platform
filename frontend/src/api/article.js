@@ -41,6 +41,10 @@ export function getHotKeywords(limit = 10) {
   return request.get('/public/hot-keywords', { params: { limit } })
 }
 
+export function getHotArticles(limit = 8) {
+  return request.get('/public/hot', { params: { limit } })
+}
+
 export function getArticleDetail(articleId) {
   return request.get(`/public/articles/${articleId}`)
 }

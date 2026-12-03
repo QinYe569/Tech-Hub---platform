@@ -105,6 +105,25 @@
           </div>
 
           <div class="panel side-panel">
+            <div class="side-title">热门内容榜</div>
+            <div v-if="hotArticles.length" class="hot-list">
+              <router-link
+                v-for="(item, index) in hotArticles"
+                :key="item.articleId"
+                :to="`/article/${item.articleId}`"
+                class="hot-item"
+              >
+                <span class="hot-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
+                <span class="hot-main">
+                  <span class="hot-title">{{ item.title }}</span>
+                  <span class="hot-meta">浏览 {{ item.viewCount || 0 }} · 赞 {{ item.likeCount || 0 }}</span>
+                </span>
+              </router-link>
+            </div>
+            <p v-else class="muted small">暂无热门内容</p>
+          </div>
+
+          <div class="panel side-panel">
             <div class="side-title">开始创作</div>
             <p class="side-desc">把你的学习笔记发布出来，审核通过后即可被其他同学看到。</p>
             <el-button type="primary" class="side-btn" @click="goCreate">写一篇文章</el-button>
@@ -120,7 +139,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ArticleCard from '../components/ArticleCard.vue'
-import { getHotKeywords, getRecommend } from '../api/article'
+import { getHotArticles, getHotKeywords, getRecommend } from '../api/article'
 import { CATEGORIES, DIFFICULTIES } from '../constants'
 import { isLoggedIn } from '../utils/auth'
 
@@ -130,6 +149,7 @@ const list = ref([])
 const total = ref(0)
 const personalized = ref(false)
 const hotKeywords = ref([])
+const hotArticles = ref([])
 const heroKeyword = ref('')
 
 const query = reactive({
@@ -161,6 +181,13 @@ async function loadHot() {
   const res = await getHotKeywords(10)
   if (res.code === 200 && res.data) {
     hotKeywords.value = res.data.list || []
+  }
+}
+
+async function loadHotArticles() {
+  const res = await getHotArticles(8)
+  if (res.code === 200 && Array.isArray(res.data)) {
+    hotArticles.value = res.data
   }
 }
 
@@ -204,6 +231,7 @@ function goPersonal() {
 onMounted(() => {
   loadList()
   loadHot()
+  loadHotArticles()
 })
 </script>
 
@@ -393,6 +421,63 @@ onMounted(() => {
 .keyword-rank.top {
   color: var(--brand);
   font-weight: 700;
+}
+
+.hot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hot-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.hot-item:hover {
+  background: #f3f7ff;
+  transform: translateX(3px);
+}
+
+.hot-rank {
+  width: 18px;
+  flex: none;
+  font-size: 12px;
+  line-height: 20px;
+  color: #9ca3af;
+  text-align: center;
+}
+
+.hot-rank.top {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.hot-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hot-title {
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 20px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hot-meta {
+  font-size: 11px;
+  color: #9ca3af;
 }
 
 .keyword-text {
