@@ -159,7 +159,20 @@ public class AdminController {
         if (id.equals(UserContext.getUserId())) {
             throw new BusinessException("不能删除自己");
         }
-        userMapper.deleteById(id);
+        User user = userMapper.selectById(id);
+        if (user == null) {
+            throw new BusinessException("用户不存在");
+        }
+        Long articleCount = articleMapper.selectCount(new LambdaQueryWrapper<Article>()
+                .eq(Article::getAuthorId, id));
+        if (articleCount != null && articleCount > 0) {
+            throw new BusinessException("该用户存在" + articleCount + "篇文章，无法删除");
+        }
+        try {
+            userMapper.deleteById(id);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new BusinessException("该用户存在关联数据，无法删除");
+        }
         return Result.success();
     }
 
@@ -180,7 +193,16 @@ public class AdminController {
     @PutMapping("/articles/{id}/audit")
     public Result<Void> audit(@PathVariable Long id, @RequestBody Map<String, Object> body) {
         checkAdmin();
-        Integer status = Integer.valueOf(body.get("status").toString());
+        Object statusValue = body.get("status");
+        if (statusValue == null || statusValue.toString().trim().isEmpty()) {
+            throw new BusinessException("审核状态不能为空");
+        }
+        Integer status;
+        try {
+            status = Integer.valueOf(statusValue.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new BusinessException("审核状态不合法");
+        }
         String reason = body.get("reason") != null ? body.get("reason").toString() : null;
         articleService.audit(id, status, reason);
         return Result.success();
@@ -274,10 +296,29 @@ public class AdminController {
     }
 
     @PostMapping("/categories")
-    public Result<Object> createCategory(@RequestBody Category category) {
+    public Result<Category> createCategory(@RequestBody Category category) {
         checkAdmin();
+        if (category.getCategoryName() == null || category.getCategoryName().trim().isEmpty()) {
+            throw new BusinessException("分类名称不能为空");
+        }
+        String name = category.getCategoryName().trim();
+        Long parentId = category.getParentId() == null ? 0L : category.getParentId();
+        Long exists = categoryService.count(new LambdaQueryWrapper<Category>()
+                .eq(Category::getCategoryName, name)
+                .eq(Category::getParentId, parentId));
+        if (exists != null && exists > 0) {
+            throw new BusinessException("分类名称已存在");
+        }
+        category.setCategoryName(name);
+        category.setParentId(parentId);
+        if (category.getStatus() == null) {
+            category.setStatus(1);
+        }
+        if (category.getSortNo() == null) {
+            category.setSortNo(0);
+        }
         categoryService.save(category);
-        return Result.success();
+        return Result.success(category);
     }
 
     @PutMapping("/categories")
@@ -290,6 +331,20 @@ public class AdminController {
     @DeleteMapping("/categories/{id}")
     public Result<Object> deleteCategory(@PathVariable Long id) {
         checkAdmin();
+        Category category = categoryService.getById(id);
+        if (category == null) {
+            throw new BusinessException("分类不存在");
+        }
+        Long articleCount = articleMapper.selectCount(new LambdaQueryWrapper<Article>()
+                .eq(Article::getCategoryId, id));
+        if (articleCount != null && articleCount > 0) {
+            throw new BusinessException("该分类下存在" + articleCount + "篇文章，无法删除");
+        }
+        Long childCount = categoryService.count(new LambdaQueryWrapper<Category>()
+                .eq(Category::getParentId, id));
+        if (childCount != null && childCount > 0) {
+            throw new BusinessException("该分类下存在子分类，无法删除");
+        }
         categoryService.removeById(id);
         return Result.success();
     }
@@ -303,10 +358,33 @@ public class AdminController {
     }
 
     @PostMapping("/sources")
-    public Result<Object> createSource(@RequestBody ContentSource source) {
+    public Result<ContentSource> createSource(@RequestBody ContentSource source) {
         checkAdmin();
+        if (source.getSourceName() == null || source.getSourceName().trim().isEmpty()) {
+            throw new BusinessException("来源名称不能为空");
+        }
+        if (source.getSourceDomain() == null || source.getSourceDomain().trim().isEmpty()) {
+            throw new BusinessException("来源域名不能为空");
+        }
+        String domain = source.getSourceDomain().trim();
+        Long exists = contentSourceService.count(new LambdaQueryWrapper<ContentSource>()
+                .eq(ContentSource::getSourceDomain, domain));
+        if (exists != null && exists > 0) {
+            throw new BusinessException("该来源域名已存在");
+        }
+        source.setSourceName(source.getSourceName().trim());
+        source.setSourceDomain(domain);
+        if (source.getStatus() == null) {
+            source.setStatus(1);
+        }
+        if (source.getAllowAutoFetch() == null) {
+            source.setAllowAutoFetch(0);
+        }
+        if (source.getSortNo() == null) {
+            source.setSortNo(0);
+        }
         contentSourceService.save(source);
-        return Result.success();
+        return Result.success(source);
     }
 
     @PutMapping("/sources")
@@ -319,11 +397,23 @@ public class AdminController {
     @DeleteMapping("/sources/{id}")
     public Result<Object> deleteSource(@PathVariable Long id) {
         checkAdmin();
+        ContentSource source = contentSourceService.getById(id);
+        if (source == null) {
+            throw new BusinessException("来源不存在");
+        }
+        Long articleCount = articleMapper.selectCount(new LambdaQueryWrapper<Article>()
+                .eq(Article::getSourceId, id));
+        if (articleCount != null && articleCount > 0) {
+            throw new BusinessException("该来源下存在" + articleCount + "篇文章，无法删除");
+        }
         contentSourceService.removeById(id);
         return Result.success();
     }
 
     private void checkAdmin() {
+        if (UserContext.getUserId() == null) {
+            throw new BusinessException(401, "未登录");
+        }
         if (!UserContext.isAdmin()) {
             throw new BusinessException(403, "仅管理员可访问");
         }

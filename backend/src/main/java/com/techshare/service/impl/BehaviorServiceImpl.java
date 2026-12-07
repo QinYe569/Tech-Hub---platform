@@ -41,7 +41,10 @@ public class BehaviorServiceImpl extends ServiceImpl<UserBehaviorMapper, UserBeh
     @Override
     public void recordDwell(Long articleId, Integer duration) {
         Long userId = UserContext.getUserId();
-        if (userId == null || articleId == null || duration == null || duration <= 0) {
+        if (userId == null) {
+            throw new BusinessException(401, "未登录");
+        }
+        if (articleId == null || duration == null || duration <= 0) {
             return;
         }
         UserBehavior behavior = new UserBehavior();

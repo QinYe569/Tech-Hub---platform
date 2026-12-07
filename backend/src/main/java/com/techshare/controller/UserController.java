@@ -57,7 +57,8 @@ public class UserController {
     public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
         String username = body.get("username");
         String password = body.get("password");
-        if (username == null || password == null) {
+        if (username == null || password == null
+                || username.trim().isEmpty() || password.trim().isEmpty()) {
             return Result.error("用户名和密码不能为空");
         }
         String token = userService.login(username, password);

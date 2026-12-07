@@ -163,6 +163,20 @@ public class InteractionServiceImpl implements InteractionService {
 
     @Override
     public List<Map<String, Object>> listComments(Long articleId) {
+        Article article = articleMapper.selectById(articleId);
+        if (article == null) {
+            throw new BusinessException("文章不存在");
+        }
+        Long currentUserId = UserContext.getUserId();
+        boolean isOwner = currentUserId != null && currentUserId.equals(article.getAuthorId());
+        boolean isPublic = Integer.valueOf(1).equals(article.getStatus())
+                && Integer.valueOf(1).equals(article.getVisibility());
+        if (!isPublic && !isOwner && !UserContext.isAdmin()) {
+            if (currentUserId == null) {
+                throw new BusinessException(401, "未登录");
+            }
+            throw new BusinessException(403, "无权查看");
+        }
         List<ArticleComment> comments = commentMapper.selectList(new LambdaQueryWrapper<ArticleComment>()
                 .eq(ArticleComment::getArticleId, articleId)
                 .eq(ArticleComment::getStatus, 1)

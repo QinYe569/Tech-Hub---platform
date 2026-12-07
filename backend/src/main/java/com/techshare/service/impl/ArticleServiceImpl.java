@@ -9,6 +9,7 @@ import com.techshare.common.BusinessException;
 import com.techshare.common.UserContext;
 import com.techshare.entity.*;
 import com.techshare.mapper.ArticleMapper;
+import com.techshare.mapper.CategoryMapper;
 import com.techshare.mapper.UserBehaviorMapper;
 import com.techshare.service.ArticleService;
 import com.techshare.service.BehaviorService;
@@ -27,6 +28,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
     @Autowired
     private UserBehaviorMapper behaviorMapper;
+    @Autowired
+    private CategoryMapper categoryMapper;
 
     @Autowired
     private BehaviorService behaviorService;
@@ -109,6 +112,16 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (userId == null) {
             throw new BusinessException(401, "未登录");
         }
+        if (!StringUtils.hasText(article.getTitle())) {
+            throw new BusinessException("文章标题不能为空");
+        }
+        if (!StringUtils.hasText(article.getContent())) {
+            throw new BusinessException("文章正文不能为空");
+        }
+        checkCategoryAndDifficulty(article.getCategoryId(), article.getDifficulty());
+        if (article.getVisibility() != null && article.getVisibility() != 0 && article.getVisibility() != 1) {
+            throw new BusinessException("可见性参数不合法");
+        }
         article.setContentType(1);
         article.setResourceMode(1);
         article.setAuthorId(userId);
@@ -153,6 +166,16 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }
         if (!userId.equals(existing.getAuthorId()) && !UserContext.isAdmin()) {
             throw new BusinessException(403, "无权修改");
+        }
+        if (article.getTitle() != null && !StringUtils.hasText(article.getTitle())) {
+            throw new BusinessException("文章标题不能为空");
+        }
+        if (article.getContent() != null && !StringUtils.hasText(article.getContent())) {
+            throw new BusinessException("文章正文不能为空");
+        }
+        checkCategoryAndDifficulty(article.getCategoryId(), article.getDifficulty());
+        if (article.getVisibility() != null && article.getVisibility() != 0 && article.getVisibility() != 1) {
+            throw new BusinessException("可见性参数不合法");
         }
         // 允许修改的字段
         Article update = new Article();
@@ -405,6 +428,16 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
     private int valueOrZero(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    /** 校验分类存在性与难度取值，避免外键异常直接暴露为 500 */
+    private void checkCategoryAndDifficulty(Long categoryId, Integer difficulty) {
+        if (categoryId != null && categoryMapper.selectById(categoryId) == null) {
+            throw new BusinessException("文章分类不存在");
+        }
+        if (difficulty != null && (difficulty < 1 || difficulty > 3)) {
+            throw new BusinessException("文章难度取值不合法");
+        }
     }
 
     @Override
