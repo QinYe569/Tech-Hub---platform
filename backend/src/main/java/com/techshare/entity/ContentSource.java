@@ -29,6 +29,9 @@ public class ContentSource {
     /** 来源站点首页 */
     private String baseUrl;
 
+    /** 来源站内检索链接模板，用 {keyword} 占位，例如 https://so.csdn.net/so/search?q={keyword} */
+    private String searchUrl;
+
     /** 来源图标地址 */
     private String icon;
 

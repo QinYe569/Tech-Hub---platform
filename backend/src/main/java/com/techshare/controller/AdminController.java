@@ -383,6 +383,13 @@ public class AdminController {
         if (source.getSortNo() == null) {
             source.setSortNo(0);
         }
+        if (source.getSearchUrl() != null) {
+            String searchUrl = source.getSearchUrl().trim();
+            if (!searchUrl.isEmpty() && !searchUrl.contains("{keyword}")) {
+                throw new BusinessException("检索链接模板需包含 {keyword} 占位符");
+            }
+            source.setSearchUrl(searchUrl.isEmpty() ? null : searchUrl);
+        }
         contentSourceService.save(source);
         return Result.success(source);
     }

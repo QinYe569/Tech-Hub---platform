@@ -48,8 +48,28 @@
       </div>
 
       <div v-if="!loading && list.length === 0" class="empty-box">
-        <h3>未搜索到相关内容</h3>
-        <p>换一个关键词，或清除分类与难度筛选后再试</p>
+        <h3>平台尚未收录相关内容</h3>
+        <p>可以在下方直接跳转到技术社区，用同一关键词继续检索原站内容</p>
+      </div>
+
+      <div v-if="hasKeyword && externalSources.length" class="external-search panel">
+        <div class="external-head">
+          <h3>站外搜索：到原文站点继续找</h3>
+          <p>平台只保留标题、摘要与原文链接，未收录的知识可直接到下列站点检索，完整内容仍在原站阅读。</p>
+        </div>
+        <div class="external-links">
+          <a
+            v-for="item in externalSources"
+            :key="item.sourceId"
+            class="external-link"
+            :href="item.searchUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span class="ext-name">{{ item.sourceName }}</span>
+            <span class="ext-domain">{{ item.sourceDomain }}</span>
+          </a>
+        </div>
       </div>
 
       <div v-if="total > filters.pageSize" class="pager">
@@ -71,6 +91,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ArticleCard from '../components/ArticleCard.vue'
 import { searchArticles } from '../api/article'
+import { publicApi } from '../api/index'
 import { CATEGORIES, DIFFICULTIES, SORT_OPTIONS } from '../constants'
 
 const route = useRoute()
@@ -80,6 +101,7 @@ const activeKeyword = ref('')
 const loading = ref(false)
 const list = ref([])
 const total = ref(0)
+const externalSources = ref([])
 
 const filters = reactive({
   pageNum: 1,
@@ -100,10 +122,12 @@ async function loadList() {
   if (!activeKeyword.value.trim()) {
     list.value = []
     total.value = 0
+    externalSources.value = []
     return
   }
   loading.value = true
   try {
+    await loadExternal()
     const res = await searchArticles({
       keyword: activeKeyword.value.trim(),
       categoryId: filters.categoryId,
@@ -120,8 +144,21 @@ async function loadList() {
   }
 }
 
-function handleSearch() {
-  const value = keyword.value.trim()
+async function loadExternal() {
+  const kw = activeKeyword.value.trim()
+  if (!kw) {
+    externalSources.value = []
+    return
+  }
+  try {
+    const data = await publicApi.sourceSearch(kw)
+    externalSources.value = (data && data.list) || []
+  } catch (e) {
+    externalSources.value = []
+  }
+}
+
+function handleSearch() {  const value = keyword.value.trim()
   if (!value) {
     router.push('/search')
     return
@@ -203,6 +240,59 @@ onMounted(() => {
   font-size: 16px;
   margin: 0 0 6px;
   color: var(--ink);
+}
+
+.external-search {
+  margin-top: 20px;
+  padding: 22px 24px;
+  animation: fadeInUp 0.3s var(--ease-out) both;
+}
+
+.external-head h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.external-head p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.external-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.external-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(79, 70, 229, 0.18);
+  background: rgba(79, 70, 229, 0.06);
+  text-decoration: none;
+  transition: transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+}
+
+.external-link:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.16);
+}
+
+.ext-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand, #4f46e5);
+}
+
+.ext-domain {
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .search-box :deep(.el-input__wrapper) { background: rgba(255, 255, 255, 0.88); }

@@ -36,6 +36,9 @@
           <el-table-column prop="sourceName" label="来源名称" width="120" />
           <el-table-column prop="sourceDomain" label="站点域名" min-width="140" />
           <el-table-column prop="baseUrl" label="站点首页" min-width="190" show-overflow-tooltip />
+          <el-table-column prop="searchUrl" label="站内检索模板" min-width="210" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.searchUrl || '—' }}</template>
+          </el-table-column>
           <el-table-column label="图标" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">{{ row.icon || '—' }}</template>
           </el-table-column>
@@ -90,6 +93,16 @@
         <el-form-item label="站点首页">
           <el-input v-model="sourceForm.baseUrl" maxlength="500" placeholder="https://" />
         </el-form-item>
+        <el-form-item label="检索模板">
+          <el-input
+            v-model="sourceForm.searchUrl"
+            maxlength="500"
+            placeholder="https://so.csdn.net/so/search?q={keyword}"
+          />
+          <div class="muted small" style="line-height: 1.6">
+            用 {keyword} 作为关键词占位符，搜索页会据此生成“站外搜索”跳转链接；站点无检索页可留空。
+          </div>
+        </el-form-item>
         <el-form-item label="图标地址">
           <el-input v-model="sourceForm.icon" maxlength="500" placeholder="来源图标 URL（选填）" />
         </el-form-item>
@@ -132,6 +145,7 @@ const sourceForm = reactive({
   sourceDomain: '',
   sourceType: 1,
   baseUrl: '',
+  searchUrl: '',
   icon: '',
   description: '',
   sortNo: 0,
@@ -198,6 +212,7 @@ function openSourceDialog(row) {
     sourceDomain: '',
     sourceType: 1,
     baseUrl: '',
+    searchUrl: '',
     icon: '',
     description: '',
     sortNo: 0,

@@ -7,6 +7,7 @@ const unwrap = promise => promise.then(res => (res && res.code === 200 ? res.dat
 export const publicApi = {
   categories: () => unwrap(request.get('/public/categories')),
   sources: () => unwrap(request.get('/public/sources')),
+  sourceSearch: (keyword) => unwrap(request.get('/public/source-search', { params: { keyword } })),
   articles: (params) => unwrap(request.get('/public/articles', { params })),
   search: (params) => unwrap(request.get('/public/search', { params })),
   detail: (id) => unwrap(request.get(`/public/articles/${id}`)),

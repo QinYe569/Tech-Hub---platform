@@ -82,6 +82,41 @@ public class PublicController {
         return Result.success(contentSourceService.listEnabled());
     }
 
+    /**
+     * 站外搜索兜底：按关键词生成各来源站点的检索链接。
+     * 平台只做“带链接的索引”，正文与版权内容仍回到原站阅读。
+     */
+    @GetMapping("/source-search")
+    public Result<Map<String, Object>> sourceSearch(@RequestParam(required = false) String keyword) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        String kw = keyword == null ? "" : keyword.trim();
+        data.put("keyword", kw);
+        List<Map<String, Object>> list = new java.util.ArrayList<>();
+        if (!kw.isEmpty()) {
+            String encoded;
+            try {
+                encoded = java.net.URLEncoder.encode(kw, "UTF-8");
+            } catch (java.io.UnsupportedEncodingException e) {
+                encoded = kw;
+            }
+            for (ContentSource source : contentSourceService.listEnabled()) {
+                if (source.getSearchUrl() == null || source.getSearchUrl().trim().isEmpty()) {
+                    continue;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("sourceId", source.getSourceId());
+                item.put("sourceName", source.getSourceName());
+                item.put("sourceDomain", source.getSourceDomain());
+                item.put("sourceType", source.getSourceType());
+                item.put("searchUrl", source.getSearchUrl().replace("{keyword}", encoded));
+                list.add(item);
+            }
+        }
+        data.put("list", list);
+        data.put("total", list.size());
+        return Result.success(data);
+    }
+
     /** 首页文章列表（支持分类、难度筛选） */
     @GetMapping("/articles")
     public Result<IPage<Map<String, Object>>> articles(

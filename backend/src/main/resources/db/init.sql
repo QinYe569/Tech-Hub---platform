@@ -68,6 +68,7 @@ CREATE TABLE `content_source` (
     `source_domain`     VARCHAR(100) NOT NULL COMMENT '来源主域名：csdn.net / juejin.cn …',
     `source_type`       TINYINT      NOT NULL DEFAULT 1 COMMENT '来源类型：1 技术社区，2 官方文档，3 其他',
     `base_url`          VARCHAR(500) DEFAULT NULL COMMENT '来源站点首页',
+    `search_url`        VARCHAR(500) DEFAULT NULL COMMENT '来源站内检索链接模板，{keyword} 为关键词占位符',
     `icon`              VARCHAR(500) DEFAULT NULL COMMENT '来源图标地址',
     `description`       VARCHAR(500) DEFAULT NULL COMMENT '来源描述',
     `sort_no`           INT          NOT NULL DEFAULT 0 COMMENT '排序号',
@@ -231,13 +232,20 @@ INSERT INTO `category` (`category_id`, `category_name`, `parent_id`, `sort_no`) 
 (6, '计算机网络', 0, 60),
 (7, '软件工程',   0, 70);
 
--- 内容来源（5 个，全部禁止自动抓取，仅人工录入）
-INSERT INTO `content_source` (`source_id`, `source_name`, `source_domain`, `source_type`, `base_url`, `allow_auto_fetch`, `policy_note`) VALUES
-(1, 'CSDN',     'csdn.net',        1, 'https://www.csdn.net',            0, '仅人工录入标题/摘要/链接，不抓取正文，不绕过登录与风控'),
-(2, '掘金',     'juejin.cn',       1, 'https://juejin.cn',               0, '仅人工录入标题/摘要/链接，不抓取正文'),
-(3, '博客园',   'cnblogs.com',     1, 'https://www.cnblogs.com',         0, '仅人工录入标题/摘要/链接，不抓取正文'),
-(4, '官方文档', 'spring.io',       2, 'https://docs.spring.io',          0, '官方文档可全文引用，保留来源与原文链接'),
-(5, '团队原创', 'techshare.local', 3, 'http://localhost',                0, '课程小组原创内容，全文入库');
+-- 内容来源（12 个，全部禁止自动抓取，仅人工录入；search_url 供“站外搜索”跳转原站检索）
+INSERT INTO `content_source` (`source_id`, `source_name`, `source_domain`, `source_type`, `base_url`, `search_url`, `allow_auto_fetch`, `policy_note`) VALUES
+(1,  'CSDN',           'csdn.net',             1, 'https://www.csdn.net',                  'https://so.csdn.net/so/search?q={keyword}',             0, '仅人工录入标题/摘要/链接，不抓取正文，不绕过登录与风控'),
+(2,  '掘金',           'juejin.cn',            1, 'https://juejin.cn',                     'https://juejin.cn/search?query={keyword}',              0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(3,  '博客园',         'cnblogs.com',          1, 'https://www.cnblogs.com',               'https://zzk.cnblogs.com/s?w={keyword}',                 0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(4,  '官方文档',       'spring.io',            2, 'https://docs.spring.io',                'https://spring.io/search?query={keyword}',              0, '官方文档可全文引用，保留来源与原文链接'),
+(5,  '团队原创',       'techshare.local',      3, 'http://localhost',                       NULL,                                                   0, '课程小组原创内容，全文入库'),
+(6,  '知乎',           'zhihu.com',            1, 'https://www.zhihu.com',                 'https://www.zhihu.com/search?type=content&q={keyword}', 0, '仅收录标题/摘要/链接，正文需登录查看时不抓取'),
+(7,  '简书',           'jianshu.com',          1, 'https://www.jianshu.com',               'https://www.jianshu.com/search?q={keyword}',            0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(8,  'InfoQ',          'infoq.cn',             1, 'https://www.infoq.cn',                  'https://www.infoq.cn/search?q={keyword}',               0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(9,  '开源中国',       'oschina.net',          1, 'https://www.oschina.net',               'https://www.oschina.net/search?scope=all&q={keyword}',  0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(10, 'SegmentFault',   'segmentfault.com',     1, 'https://segmentfault.com',              'https://segmentfault.com/search?q={keyword}',           0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(11, '51CTO',          '51cto.com',            1, 'https://www.51cto.com',                 'https://so.51cto.com/?keywords={keyword}',              0, '仅人工录入标题/摘要/链接，不抓取正文'),
+(12, '阿里云开发者社区', 'developer.aliyun.com', 1, 'https://developer.aliyun.com',          'https://developer.aliyun.com/search?q={keyword}',       0, '仅人工录入标题/摘要/链接，不抓取正文');
 
 -- 账号（密码为 MD5 密文，与 Md5Util.md5() 结果一致）
 --   admin / admin123   -> 0192023a7bbd73250516f069df18b500   （管理员，role=1）
@@ -301,3 +309,33 @@ INSERT INTO `article`
 --   SELECT content_type, COUNT(*) FROM article GROUP BY content_type;    -- 1:4 / 2:24
 --   SELECT category_id, difficulty, COUNT(*) FROM article GROUP BY category_id, difficulty;
 -- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- 演示评论（19 条，供文章详情与后台评论管理展示）
+-- -----------------------------------------------------------------------------
+INSERT INTO `article_comment` (`article_id`, `user_id`, `content`) VALUES
+(1, 2,  '组合式 API 这一段讲得很清楚，setup 里的依赖收集终于理顺了。'),
+(1, 1,  '跟着示例改完，逻辑复用确实比选项式舒服。'),
+(2, 2,  'CSS Grid 的隐式网格部分能再展开讲讲吗？'),
+(2, 1,  'grid-template-areas 的写法很好用，已收藏。'),
+(3, 2,  '表单校验按文章配置后一次通过，感谢分享。'),
+(4, 1,  '自动装配的流程图很直观，比看源码快多了。'),
+(4, 2,  '建议再补一段条件装配的执行顺序。'),
+(5, 1,  '分页插件那个坑我也遇到过，改配置就好了。'),
+(6, 2,  'JWT 过期刷新这块我们也是这么处理的。'),
+(6, 1,  '把令牌存 localStorage 的风险点分析得到位。'),
+(7, 1,  '接口规范这份清单可以直接拿去评审用。'),
+(8, 2,  '索引失效第 5 条踩过，隐式类型转换太隐蔽。'),
+(8, 1,  'EXPLAIN 的 type 字段终于看懂含义了。'),
+(9, 2,  '事务隔离级别能不能再补一个案例？'),
+(10, 1, 'B+ 树讲得比教材好懂，页分裂那节印象很深。'),
+(11, 2, '死锁排查思路实用，先看 innodb status 就对了。'),
+(12, 1, 'TCP 三次握手的配图很清楚，复习正好用上。'),
+(13, 2, 'HTTP/2 多路复用部分有收获，队头阻塞讲明白了。'),
+(14, 1, '动态规划的状态定义总结得很到位，适合入门。');
+
+UPDATE `article` a
+SET a.`comment_count` = (
+    SELECT COUNT(*) FROM `article_comment` c
+    WHERE c.`article_id` = a.`article_id` AND c.`deleted` = 0 AND c.`status` = 1
+);

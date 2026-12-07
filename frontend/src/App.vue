@@ -68,7 +68,7 @@
     </el-main>
 
     <el-footer class="footer">
-      <p>计算机技术知识聚合与创作分享平台 © 2026 TechShare</p>
+      <p>技术汇 · 计算机技术知识聚合与创作分享平台 © 2026 TechShare</p>
     </el-footer>
   </el-container>
 

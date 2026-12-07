@@ -314,6 +314,19 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (!UserContext.isAdmin()) {
             throw new BusinessException(403, "仅管理员可录入外部资源");
         }
+        if (!StringUtils.hasText(article.getTitle())) {
+            throw new BusinessException("资源标题不能为空");
+        }
+        if (!StringUtils.hasText(article.getSourceUrl())) {
+            throw new BusinessException("原文链接不能为空");
+        }
+        // 链接型收录：正文允许为空，只保留标题、摘要与原文链接，阅读回到原站
+        if (!StringUtils.hasText(article.getContent())) {
+            article.setContent(null);
+        }
+        if (!StringUtils.hasText(article.getSummary())) {
+            article.setSummary("该资源仅收录标题、摘要与原文链接，点击“阅读原文”前往原站阅读完整内容。");
+        }
         // 去重
         if (StringUtils.hasText(article.getSourceUrl())) {
             String hash = Md5Util.md5(article.getSourceUrl());
@@ -325,6 +338,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             article.setDedupeHash(hash);
         }
         article.setContentType(2);
+        // 外部聚合资源：标记为链接型资源，详情页展示“阅读原文”入口
+        article.setResourceMode(2);
         article.setAuthorId(null);
         article.setStatus(1);
         article.setVisibility(1);
