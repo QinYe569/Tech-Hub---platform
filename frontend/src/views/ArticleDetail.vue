@@ -6,7 +6,6 @@
           <section class="article-head panel reveal-item">
             <div class="tag-row">
               <span class="category">{{ article.categoryName || categoryName(article.categoryId) }}</span>
-              <span class="difficulty">{{ difficultyName(article.difficulty) }}</span>
               <span v-if="article.resourceMode === 2" class="external">{{ article.sourceName || '外部资源' }}</span>
               <el-tag v-if="article.isAuthor" :type="statusMeta(article.status).type" effect="light" size="small">
                 {{ statusMeta(article.status).label }}
@@ -66,6 +65,21 @@
               </div>
             </div>
             <div v-else class="article-content" v-html="safeContent"></div>
+
+            <div v-if="article.resourceMode !== 2" class="extend-box">
+              <div class="extend-title">延伸阅读 · 到原站检索完整内容</div>
+              <p class="extend-desc">本文为平台整理的学习笔记，可在以下站点用文章标题检索原文与相关讨论：</p>
+              <div class="extend-sources">
+                <a
+                  v-for="s in searchableSources"
+                  :key="s.sourceId"
+                  :href="buildSourceSearchUrl(s)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  @click="onSourceOpen"
+                >{{ s.sourceName }}</a>
+              </div>
+            </div>
 
             <div v-if="article.status !== 1 && article.isAuthor" class="author-tip">
               <el-alert
@@ -155,7 +169,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { exportArticlePdf, getArticleDetail, getComments, recordDwell, recordSourceClick } from '../api/article'
 import { addComment, collectArticle, deleteComment, likeArticle, uncollectArticle, unlikeArticle } from '../api/interaction'
-import { categoryName, difficultyName, statusMeta, visibilityMeta } from '../constants'
+import { categoryName, statusMeta, visibilityMeta } from '../constants'
+import { publicApi } from '../api/index'
 import { currentUserId, isLoggedIn } from '../utils/auth'
 import { sanitizeHtml } from '../utils/sanitize'
 import { downloadBase64File } from '../utils/download'
@@ -183,6 +198,26 @@ const notePoints = computed(() => {
     .map((line) => line.replace(/^[-*·\s]+/, '').trim())
     .filter(Boolean)
 })
+
+/** 原创文章没有原文链接时，用各来源的检索模板生成“到原站搜索”入口 */
+const sources = ref([])
+const searchableSources = computed(() =>
+  sources.value.filter((s) => (!s.status || Number(s.status) === 1) && s.searchUrl)
+)
+
+function buildSourceSearchUrl(source) {
+  const keyword = encodeURIComponent(article.value ? article.value.title : '')
+  return String(source.searchUrl || '').replace('{keyword}', keyword)
+}
+
+async function loadSources() {
+  try {
+    const list = await publicApi.sources()
+    sources.value = Array.isArray(list) ? list : []
+  } catch (e) {
+    sources.value = []
+  }
+}
 
 async function loadDetail() {
   loading.value = true
@@ -341,6 +376,7 @@ onMounted(() => {
   dwellStart = Date.now()
   document.addEventListener('visibilitychange', handleVisibility)
   loadDetail().then(loadComments)
+  loadSources()
 })
 
 onBeforeUnmount(() => {
@@ -383,6 +419,50 @@ onBeforeUnmount(() => {
   color: var(--teal);
   background: #f0faf8;
   border-color: #cce7e2;
+}
+
+.extend-box {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.extend-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  margin-bottom: 6px;
+}
+
+.extend-desc {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 14px;
+  line-height: 1.7;
+}
+
+.extend-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.extend-sources a {
+  font-size: 13px;
+  color: var(--brand);
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 6px 14px;
+  border-radius: 999px;
+  text-decoration: none;
+  transition: all 0.15s ease;
+}
+
+.extend-sources a:hover {
+  border-color: var(--brand);
+  background: #eef2ff;
 }
 
 .article-title {
