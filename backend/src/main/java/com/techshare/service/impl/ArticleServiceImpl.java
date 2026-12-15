@@ -479,6 +479,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             }
         }
         if (Integer.valueOf(1).equals(article.getIsFeatured())) score += 0.5;
+        // 站内可读全文优先：首页推荐位不能全是“点进去还要跳走”的链接型资源
+        if (Integer.valueOf(1).equals(article.getResourceMode())) score += 1.5;
         long popularity = valueOrZero(article.getViewCount())
                 + 2L * valueOrZero(article.getLikeCount())
                 + 3L * valueOrZero(article.getCollectCount());
