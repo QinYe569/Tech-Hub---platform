@@ -40,7 +40,13 @@ export const CATEGORIES = [
   { id: 4, name: '数据库' },
   { id: 5, name: '算法' },
   { id: 6, name: '计算机网络' },
-  { id: 7, name: '软件工程' }
+  { id: 7, name: '软件工程' },
+  { id: 8, name: '人工智能' },
+  { id: 9, name: '大数据' },
+  { id: 10, name: '云原生与运维' },
+  { id: 11, name: '信息安全' },
+  { id: 12, name: '移动开发' },
+  { id: 13, name: '测试与质量' }
 ]
 
 export const DIFFICULTIES = [
