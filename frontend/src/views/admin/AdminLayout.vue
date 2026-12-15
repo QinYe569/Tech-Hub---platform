@@ -9,7 +9,7 @@
       <div class="aside-brand">
         <span class="mark">TS</span>
         <div>
-          <strong>技术汇 V1.0.0</strong>
+          <strong>技术汇</strong>
           <small>管理后台</small>
         </div>
       </div>

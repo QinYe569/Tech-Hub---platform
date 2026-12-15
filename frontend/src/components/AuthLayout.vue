@@ -10,7 +10,7 @@
         <router-link to="/" class="auth-brand">
           <span class="auth-brand-mark">TS</span>
           <span>
-            <strong>技术汇 V1.0.0</strong>
+            <strong>技术汇</strong>
             <small>TECH SHARE PLATFORM</small>
           </span>
         </router-link>
@@ -44,7 +44,7 @@
           <BackButton variant="dark" class="auth-back" />
           <router-link to="/" class="auth-brand auth-mobile-brand">
             <span class="auth-brand-mark">TS</span>
-            <span><strong>技术汇 V1.0.0</strong></span>
+            <span><strong>技术汇</strong></span>
           </router-link>
 
           <div class="auth-heading">
