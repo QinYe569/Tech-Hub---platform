@@ -12,11 +12,31 @@
             placeholder="输入关键词，例如 JWT、索引优化、Vue3"
             clearable
             @keyup.enter="handleSearch"
+            @focus="historyVisible = true"
+            @blur="hideHistory"
           >
             <template #append>
               <el-button type="primary" @click="handleSearch">搜索</el-button>
             </template>
           </el-input>
+
+          <div v-if="historyVisible && searchHistory.length" class="history-panel">
+            <div class="history-head">
+              <span>搜索历史</span>
+              <button type="button" class="history-clear" @mousedown.prevent @click="clearHistory">清空</button>
+            </div>
+            <div class="history-tags">
+              <button
+                v-for="item in searchHistory"
+                :key="item"
+                type="button"
+                class="history-tag"
+                @mousedown.prevent="applyHistory(item)"
+              >
+                {{ item }}
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="filter-row">
@@ -113,6 +133,48 @@ const filters = reactive({
 
 const hasKeyword = computed(() => Boolean(activeKeyword.value))
 
+/** 搜索历史：本地保存最近 8 条，二次聚焦搜索框时展示 */
+const HISTORY_KEY = 'techshare_search_history'
+const HISTORY_MAX = 8
+const searchHistory = ref(readHistory())
+const historyVisible = ref(false)
+
+function readHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]')
+    return Array.isArray(raw) ? raw.filter((item) => typeof item === 'string').slice(0, HISTORY_MAX) : []
+  } catch (e) {
+    return []
+  }
+}
+
+function rememberKeyword(value) {
+  const word = value.trim()
+  if (!word) return
+  const next = [word, ...searchHistory.value.filter((item) => item !== word)].slice(0, HISTORY_MAX)
+  searchHistory.value = next
+  localStorage.setItem(HISTORY_KEY, JSON.stringify(next))
+}
+
+function hideHistory() {
+  // 延迟收起，避免点击历史项时先触发 blur 导致点不到
+  window.setTimeout(() => {
+    historyVisible.value = false
+  }, 120)
+}
+
+function applyHistory(word) {
+  keyword.value = word
+  historyVisible.value = false
+  router.push({ path: '/search', query: { keyword: word } })
+}
+
+function clearHistory() {
+  searchHistory.value = []
+  localStorage.removeItem(HISTORY_KEY)
+  historyVisible.value = false
+}
+
 function syncKeyword() {
   const value = typeof route.query.keyword === 'string' ? route.query.keyword : ''
   keyword.value = value
@@ -158,11 +220,14 @@ async function loadExternal() {
   }
 }
 
-function handleSearch() {  const value = keyword.value.trim()
+function handleSearch() {
+  const value = keyword.value.trim()
   if (!value) {
     router.push('/search')
     return
   }
+  rememberKeyword(value)
+  historyVisible.value = false
   router.push({ path: '/search', query: { keyword: value } })
 }
 
@@ -214,6 +279,63 @@ onMounted(() => {
 .search-box {
   max-width: 720px;
   margin-bottom: 16px;
+  position: relative;
+}
+
+.history-panel {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.history-clear {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.history-clear:hover { color: var(--brand); }
+
+.history-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.history-tag {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.history-tag:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: #eef2ff;
 }
 
 .filter-row {
