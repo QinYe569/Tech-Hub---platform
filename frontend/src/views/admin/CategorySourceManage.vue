@@ -35,14 +35,10 @@
           <el-table-column prop="sourceId" label="ID" width="70" align="center" />
           <el-table-column prop="sourceName" label="来源名称" width="120" />
           <el-table-column prop="sourceDomain" label="站点域名" min-width="140" />
-          <el-table-column prop="baseUrl" label="站点首页" min-width="190" show-overflow-tooltip />
-          <el-table-column prop="searchUrl" label="站内检索模板" min-width="210" show-overflow-tooltip>
+          <el-table-column prop="searchUrl" label="站内检索模板" min-width="230" show-overflow-tooltip>
             <template #default="{ row }">{{ row.searchUrl || '—' }}</template>
           </el-table-column>
-          <el-table-column label="图标" min-width="130" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.icon || '—' }}</template>
-          </el-table-column>
-          <el-table-column label="描述" min-width="180" show-overflow-tooltip>
+          <el-table-column label="描述" min-width="200" show-overflow-tooltip>
             <template #default="{ row }">{{ row.description || '—' }}</template>
           </el-table-column>
           <el-table-column prop="sortNo" label="排序" width="80" align="right" />
@@ -276,5 +272,13 @@ onMounted(() => {
 
 .small {
   font-size: 12px;
+}
+
+:deep(.el-table .el-table-fixed-column--right) {
+  background: #fff;
+}
+
+:deep(.el-table__cell) {
+  background: #fff;
 }
 </style>
