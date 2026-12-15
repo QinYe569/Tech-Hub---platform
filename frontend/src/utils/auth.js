@@ -48,3 +48,13 @@ export function currentUserId() {
   const user = getUser()
   return user ? Number(user.userId) : null
 }
+
+/**
+ * 头像文字：管理员固定显示“管”，普通用户取昵称（或用户名）首字。
+ * 避免“平台管理员”只显示成“平”，把角色身份显性化。
+ */
+export function avatarText(user) {
+  if (user && Number(user.role) === 1) return '管'
+  const name = (user && (user.nickname || user.username)) || 'U'
+  return String(name).slice(0, 1).toUpperCase()
+}

@@ -317,7 +317,7 @@ import {
   visibilityMeta
 } from '../constants'
 import { downloadBase64File } from '../utils/download'
-import { getUser, setUser } from '../utils/auth'
+import { avatarText as toAvatarText, getUser, setUser } from '../utils/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -346,10 +346,7 @@ const historyTotal = ref(0)
 const historyLoading = ref(false)
 const historyQuery = reactive({ behaviorType: undefined, pageNum: 1, pageSize: 10 })
 
-const avatarText = computed(() => {
-  const name = profile.value.nickname || profile.value.username || 'U'
-  return name.slice(0, 1).toUpperCase()
-})
+const avatarText = computed(() => toAvatarText(profile.value))
 
 async function loadProfile() {
   profileLoading.value = true

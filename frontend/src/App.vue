@@ -33,7 +33,7 @@
             </el-button>
             <el-dropdown trigger="click">
               <span class="user-info">
-                <el-avatar :size="32">{{ userStore.userInfo?.nickname?.[0] || 'U' }}</el-avatar>
+                <el-avatar :size="32">{{ avatarText(userStore.userInfo) }}</el-avatar>
                 <el-icon><ArrowDown /></el-icon>
               </span>
               <template #dropdown>
@@ -79,6 +79,7 @@
 import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from './store/user'
+import { avatarText } from './utils/auth'
 import { ElMessage } from 'element-plus'
 import BackButton from './components/BackButton.vue'
 

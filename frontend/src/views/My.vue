@@ -4,7 +4,7 @@
       <el-col :span="7">
         <el-card class="profile-card">
           <div class="profile">
-            <el-avatar :size="72">{{ userStore.userInfo?.nickname?.[0] || userStore.userInfo?.username?.[0] || 'U' }}</el-avatar>
+            <el-avatar :size="72">{{ avatarText(userStore.userInfo) }}</el-avatar>
             <h3>{{ userStore.userInfo?.nickname || userStore.userInfo?.username }}</h3>
             <p class="role-tag">
               <el-tag v-if="userStore.userInfo?.role === 1" type="danger">管理员</el-tag>
@@ -120,6 +120,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useUserStore } from '../store/user'
+import { avatarText } from '../utils/auth'
 import { articleApi, interactionApi, behaviorApi } from '../api'
 
 const userStore = useUserStore()
