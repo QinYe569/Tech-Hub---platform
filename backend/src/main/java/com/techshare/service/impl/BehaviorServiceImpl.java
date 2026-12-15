@@ -26,6 +26,9 @@ public class BehaviorServiceImpl extends ServiceImpl<UserBehaviorMapper, UserBeh
     @Autowired
     private ArticleMapper articleMapper;
 
+    @Autowired
+    private com.techshare.mapper.CategoryMapper categoryMapper;
+
     @Override
     public void recordBehavior(Integer behaviorType, Long articleId, Long sourceId, String keyword) {
         UserBehavior behavior = new UserBehavior();
@@ -65,17 +68,70 @@ public class BehaviorServiceImpl extends ServiceImpl<UserBehaviorMapper, UserBeh
                 .ne("search_keyword", "")
                 .groupBy("search_keyword")
                 .orderByDesc("count")
-                .last("LIMIT " + size);
+                .last("LIMIT " + (size * 3));
         List<Map<String, Object>> rows = this.listMaps(wrapper);
         List<Map<String, Object>> result = new ArrayList<>();
+        Set<String> used = new HashSet<>();
         for (Map<String, Object> row : rows) {
+            String keyword = Objects.toString(row.get("keyword"), "").trim();
+            if (keyword.isEmpty() || used.contains(keyword)) {
+                continue;
+            }
+            int hit = countPublishedMatches(keyword);
+            // 搜不到内容的词不再占用热词位，避免点进去是 0 条
+            if (hit == 0) {
+                continue;
+            }
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("keyword", row.get("keyword"));
+            item.put("keyword", keyword);
             Object count = row.get("count");
             item.put("count", count instanceof Number ? ((Number) count).intValue() : 0);
+            item.put("hitCount", hit);
             result.add(item);
+            used.add(keyword);
+            if (result.size() >= size) {
+                break;
+            }
+        }
+        // 搜索日志不足时用分类名补齐，保证首页热词区始终有可点、有结果的内容
+        if (result.size() < size) {
+            List<com.techshare.entity.Category> categories = categoryMapper.selectList(
+                    new LambdaQueryWrapper<com.techshare.entity.Category>()
+                            .eq(com.techshare.entity.Category::getStatus, 1)
+                            .orderByAsc(com.techshare.entity.Category::getSortNo));
+            for (com.techshare.entity.Category category : categories) {
+                if (result.size() >= size) {
+                    break;
+                }
+                String name = category.getCategoryName();
+                if (name == null || used.contains(name)) {
+                    continue;
+                }
+                int hit = countPublishedMatches(name);
+                if (hit == 0) {
+                    continue;
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("keyword", name);
+                item.put("count", hit);
+                item.put("hitCount", hit);
+                result.add(item);
+                used.add(name);
+            }
         }
         return result;
+    }
+
+    /** 与站内检索保持一致：标题、摘要、正文任一命中即算有内容 */
+    private int countPublishedMatches(String keyword) {
+        LambdaQueryWrapper<Article> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(Article::getStatus, 1)
+                .eq(Article::getVisibility, 1)
+                .and(q -> q.like(Article::getTitle, keyword)
+                        .or().like(Article::getSummary, keyword)
+                        .or().like(Article::getContent, keyword));
+        Long total = articleMapper.selectCount(wrapper);
+        return total == null ? 0 : total.intValue();
     }
 
     @Override

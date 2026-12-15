@@ -97,7 +97,7 @@
               >
                 <span class="keyword-rank" :class="{ top: index < 3 }">{{ index + 1 }}</span>
                 <span class="keyword-text">{{ item.keyword }}</span>
-                <span class="keyword-count">{{ item.count }}</span>
+                <span class="keyword-count">{{ item.hitCount || item.count }}</span>
                 <span class="keyword-arrow" aria-hidden="true">→</span>
               </button>
             </div>
