@@ -30,6 +30,11 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private UserBehaviorMapper behaviorMapper;
     @Autowired
     private CategoryMapper categoryMapper;
+    @Autowired
+    private com.techshare.mapper.UserMapper userMapper;
+
+    @Autowired
+    private com.techshare.mapper.ContentSourceMapper contentSourceMapper;
 
     @Autowired
     private BehaviorService behaviorService;
@@ -94,6 +99,13 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         Map<String, Object> result = convertOne(article);
         result.put("isAuthor", isOwner);
+        // 详情页需要展示来源站点名称（如“菜鸟教程”“官方文档”），列表接口不带，避免逐行查询
+        if (article.getSourceId() != null) {
+            com.techshare.entity.ContentSource source = contentSourceMapper.selectById(article.getSourceId());
+            if (source != null) {
+                result.put("sourceName", source.getSourceName());
+            }
+        }
         return result;
     }
 
@@ -305,7 +317,22 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }
         wrapper.orderByDesc(Article::getCreateTime);
         IPage<Article> articlePage = this.page(page, wrapper);
-        return convertPage(articlePage);
+        IPage<Map<String, Object>> result = convertPage(articlePage);
+        // 审核列表需要展示作者昵称：一次性批量查询，避免逐条查库
+        List<Long> authorIds = articlePage.getRecords().stream()
+                .map(Article::getAuthorId).filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        if (!authorIds.isEmpty()) {
+            Map<Long, String> nameMap = new HashMap<>();
+            for (User u : userMapper.selectBatchIds(authorIds)) {
+                String name = StringUtils.hasText(u.getNickname()) ? u.getNickname() : u.getUsername();
+                nameMap.put(u.getId(), name);
+            }
+            for (Map<String, Object> row : result.getRecords()) {
+                Object aid = row.get("authorId");
+                row.put("authorName", aid == null ? null : nameMap.get(((Number) aid).longValue()));
+            }
+        }
+        return result;
     }
 
     @Override
@@ -319,6 +346,23 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }
         if (!StringUtils.hasText(article.getSourceUrl())) {
             throw new BusinessException("原文链接不能为空");
+        }
+        // 只接受 http/https 绝对地址，避免录入相对路径或 javascript: 伪协议
+        String url = article.getSourceUrl().trim();
+        String lower = url.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            throw new BusinessException("原文链接必须以 http:// 或 https:// 开头");
+        }
+        article.setSourceUrl(url);
+        // 内容速览限长，避免把整篇原文塞进速览字段
+        if (StringUtils.hasText(article.getContentNote())) {
+            String note = article.getContentNote().trim();
+            if (note.length() > 1000) {
+                throw new BusinessException("内容速览不能超过 1000 字");
+            }
+            article.setContentNote(note);
+        } else {
+            article.setContentNote(null);
         }
         // 链接型收录：正文允许为空，只保留标题、摘要与原文链接，阅读回到原站
         if (!StringUtils.hasText(article.getContent())) {
@@ -483,6 +527,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         map.put("resourceMode", a.getResourceMode());
         map.put("sourceId", a.getSourceId());
         map.put("sourceUrl", a.getSourceUrl());
+        map.put("contentNote", a.getContentNote());
         map.put("sourceAuthor", a.getSourceAuthor());
         map.put("sourcePublishTime", a.getSourcePublishTime());
         map.put("authorId", a.getAuthorId());

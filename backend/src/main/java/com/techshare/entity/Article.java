@@ -42,6 +42,9 @@ public class Article {
     /** 原文链接 */
     private String sourceUrl;
 
+    /** 内容速览：链接型资源在详情页展示的要点解读，多行文本 */
+    private String contentNote;
+
     /** 原文作者 */
     private String sourceAuthor;
 

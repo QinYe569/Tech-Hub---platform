@@ -42,7 +42,28 @@
               <h2>外部聚合资源</h2>
               <p>{{ article.summary || '该资源仅收录标题、摘要与原文链接。' }}</p>
               <p v-if="article.sourceAuthor" class="muted">原文作者：{{ article.sourceAuthor }}</p>
-              <el-button type="primary" @click="openSource">阅读原文</el-button>
+
+              <div v-if="notePoints.length" class="content-note">
+                <div class="note-title">内容速览</div>
+                <ul class="note-list">
+                  <li v-for="(point, index) in notePoints" :key="index">{{ point }}</li>
+                </ul>
+              </div>
+
+              <div class="source-action">
+                <a
+                  v-if="article.sourceUrl"
+                  class="source-link"
+                  :href="article.sourceUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  @click="onSourceOpen"
+                >
+                  阅读原文 <span aria-hidden="true">→</span>
+                </a>
+                <el-button v-else type="primary" @click="goSourceSearch">原文链接缺失，去站外搜索</el-button>
+                <span class="source-hint">将在新标签页打开 {{ article.sourceName || '原站' }}</span>
+              </div>
             </div>
             <div v-else class="article-content" v-html="safeContent"></div>
 
@@ -154,6 +175,15 @@ const commentQuery = reactive({ pageNum: 1, pageSize: 10 })
 
 const safeContent = computed(() => sanitizeHtml(article.value ? article.value.content : ''))
 
+/** 内容速览：后台按行录入，前台拆分成要点列表 */
+const notePoints = computed(() => {
+  const raw = article.value && article.value.contentNote ? article.value.contentNote : ''
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*·\s]+/, '').trim())
+    .filter(Boolean)
+})
+
 async function loadDetail() {
   loading.value = true
   try {
@@ -253,10 +283,19 @@ async function handleExport() {
   if (ok) ElMessage.success('PDF 已开始下载')
 }
 
-async function openSource() {
-  if (!article.value || !article.value.sourceUrl) return
-  await recordSourceClick(article.value.articleId)
-  window.open(article.value.sourceUrl, '_blank', 'noopener,noreferrer')
+/**
+ * 阅读原文改为原生 <a> 链接：跳转由浏览器直接完成，
+ * 既不会被弹窗拦截，也不会因为埋点接口失败而打不开原站。
+ */
+function onSourceOpen() {
+  if (!article.value) return
+  recordSourceClick(article.value.articleId).catch(() => {})
+}
+
+/** 原文链接缺失时的兜底：带着标题去站外搜索 */
+function goSourceSearch() {
+  const keyword = article.value ? article.value.title : ''
+  router.push({ path: '/search', query: keyword ? { keyword } : {} })
 }
 
 function goEdit() {
@@ -387,6 +426,68 @@ onBeforeUnmount(() => {
 .external-box p {
   color: #4b5563;
   line-height: 1.8;
+}
+
+.content-note {
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid rgba(59, 130, 246, 0.14);
+}
+
+.note-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--brand);
+  margin-bottom: 8px;
+}
+
+.note-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-list li {
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: #374151;
+}
+
+.source-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 20px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.source-link:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px rgba(59, 130, 246, 0.25);
+}
+
+.source-hint {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .author-tip {
