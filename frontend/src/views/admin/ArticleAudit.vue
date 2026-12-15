@@ -18,9 +18,10 @@
       />
       <el-button type="primary" @click="reload">查询</el-button>
       <el-button text @click="reset">重置</el-button>
+      <el-button type="success" plain class="push-right" @click="openAggregate">录入外部资源</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="list" row-key="articleId" style="width: 100%">
+    <el-table v-loading="loading" :data="list" row-key="articleId" empty-text="暂无符合条件的文章" style="width: 100%">
       <el-table-column prop="title" label="标题" min-width="240">
         <template #default="{ row }">
           <router-link :to="`/article/${row.articleId}`" class="title-link" target="_blank">{{ row.title }}</router-link>
@@ -85,6 +86,55 @@
       />
     </div>
 
+    <el-dialog v-model="aggregateVisible" title="录入外部聚合资源" width="620px">
+      <p class="dialog-tip">
+        链接型收录只保存标题、摘要与原文链接，用户阅读时跳转到原站，不复制原文，避免版权与篇幅限制问题。
+      </p>
+      <el-form :model="aggregateForm" label-width="100px">
+        <el-form-item label="标题" required>
+          <el-input v-model="aggregateForm.title" maxlength="120" show-word-limit placeholder="与原站标题保持一致" />
+        </el-form-item>
+        <el-form-item label="摘要">
+          <el-input v-model="aggregateForm.summary" type="textarea" :rows="3" maxlength="200" show-word-limit placeholder="可选；留空时自动生成提示语" />
+        </el-form-item>
+        <el-form-item label="内容速览">
+          <el-input
+            v-model="aggregateForm.contentNote"
+            type="textarea"
+            :rows="4"
+            maxlength="1000"
+            show-word-limit
+            placeholder="每行一条要点，详情页会以列表展示在“阅读原文”上方，例如：&#10;讲清 Vue3 setup 语法糖与响应式原理&#10;给出组合式函数复用逻辑的完整示例"
+          />
+        </el-form-item>
+        <el-form-item label="原文链接" required>
+          <el-input v-model="aggregateForm.sourceUrl" placeholder="https://..." />
+        </el-form-item>
+        <el-form-item label="来源站点">
+          <el-select v-model="aggregateForm.sourceId" clearable style="width: 100%" placeholder="请选择来源">
+            <el-option v-for="s in sources" :key="s.sourceId" :label="s.sourceName" :value="s.sourceId" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="aggregateForm.categoryId" style="width: 100%" placeholder="请选择分类">
+            <el-option v-for="c in CATEGORIES" :key="c.id" :label="c.name" :value="c.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="难度">
+          <el-select v-model="aggregateForm.difficulty" clearable style="width: 100%" placeholder="请选择难度">
+            <el-option v-for="d in DIFFICULTIES" :key="d.id" :label="d.name" :value="d.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="原作者">
+          <el-input v-model="aggregateForm.sourceAuthor" maxlength="40" placeholder="选填，如：张三" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="aggregateVisible = false">取消</el-button>
+        <el-button type="primary" :loading="aggregateSubmitting" @click="submitAggregate">提交</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="rejectVisible" title="驳回文章" width="460px">
       <p class="dialog-tip">驳回后作者会在个人中心看到驳回理由，请填写具体、可修改的建议。</p>
       <el-input
@@ -108,7 +158,8 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { auditArticle, getAdminArticles } from '../../api/admin'
-import { CATEGORIES, categoryName, difficultyName, statusMeta } from '../../constants'
+import { adminApi, publicApi } from '../../api'
+import { CATEGORIES, DIFFICULTIES, categoryName, difficultyName, statusMeta } from '../../constants'
 
 const router = useRouter()
 const loading = ref(false)
@@ -120,6 +171,56 @@ const rejectVisible = ref(false)
 const rejectReason = ref('')
 const rejectRow = ref(null)
 const submitting = ref(false)
+
+const aggregateVisible = ref(false)
+const aggregateSubmitting = ref(false)
+const sources = ref([])
+const aggregateForm = reactive({
+  title: '',
+  summary: '',
+  contentNote: '',
+  sourceUrl: '',
+  sourceId: null,
+  categoryId: null,
+  difficulty: null,
+  sourceAuthor: ''
+})
+
+async function openAggregate() {
+  aggregateVisible.value = true
+  if (!sources.value.length) {
+    const list = await publicApi.sources()
+    sources.value = Array.isArray(list) ? list : []
+  }
+}
+
+async function submitAggregate() {
+  if (!aggregateForm.title.trim() || !aggregateForm.sourceUrl.trim()) {
+    ElMessage.warning('请填写标题和原文链接')
+    return
+  }
+  aggregateSubmitting.value = true
+  try {
+    const data = await adminApi.aggregate({ ...aggregateForm })
+    if (!data) return
+    ElMessage.success('录入成功，已进入列表')
+    aggregateVisible.value = false
+    Object.assign(aggregateForm, {
+      title: '',
+      summary: '',
+      contentNote: '',
+      sourceUrl: '',
+      sourceId: null,
+      categoryId: null,
+      difficulty: null,
+      sourceAuthor: ''
+    })
+    query.status = 1
+    reload()
+  } finally {
+    aggregateSubmitting.value = false
+  }
+}
 
 async function load() {
   loading.value = true
@@ -198,6 +299,10 @@ onMounted(load)
   gap: 10px;
   flex-wrap: wrap;
   margin-bottom: 14px;
+}
+
+.push-right {
+  margin-left: auto;
 }
 
 .title-link {

@@ -46,3 +46,6 @@ desktop.ini
 *.bak
 *.swp
 *~
+
+# 本地截图辅助页（仅开发期使用）
+frontend/public/__seed.html

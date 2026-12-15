@@ -3,7 +3,7 @@
     <div class="header-inner">
       <router-link to="/" class="brand">
         <span class="brand-mark">TS</span>
-        <span class="brand-text">技术知识分享</span>
+        <span class="brand-text">技术汇</span>
       </router-link>
 
       <nav class="nav-links">
